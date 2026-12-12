@@ -1,9 +1,9 @@
 import os
 import zipfile
 import datetime
-import json
 from flask import Blueprint, send_file, render_template, redirect, url_for, flash, request, jsonify, current_app
 from .remote_backup import RemoteBackupHandler
+from ....data.sophia_db import export_encrypted_documents, load_json_document, save_json_document
 
 backup_bp = Blueprint('backup', __name__, url_prefix='/admin/manage/backup')
 
@@ -44,6 +44,10 @@ def create_backup_file():
                         arcname = os.path.relpath(full_path, start=BASE_DIR)
 
                         zf.write(full_path, arcname)
+
+        database_export = export_encrypted_documents()
+        if database_export is not None:
+            zf.writestr("sophiadb/documents.json.fernet", database_export)
 
     return filename, filepath
 
@@ -134,10 +138,7 @@ def remote_settings():
     
     if request.method == "POST":
         # Load existing settings
-        settings = {}
-        if os.path.exists(settings_file):
-            with open(settings_file, 'r', encoding='utf-8') as f:
-                settings = json.load(f)
+        settings = load_json_document(settings_file, {})
         
         # Update remote backup settings
         settings['backup_scp_enabled'] = request.form.get('scp_enabled') == 'on'
@@ -159,18 +160,13 @@ def remote_settings():
         settings['backup_https_token'] = request.form.get('https_token', '')
         
         # Save settings
-        os.makedirs(os.path.dirname(settings_file), exist_ok=True)
-        with open(settings_file, 'w', encoding='utf-8') as f:
-            json.dump(settings, f, indent=2)
+        save_json_document(settings_file, settings)
         
         flash("Einstellungen für Remote-Backup gespeichert.", "success")
         return redirect(url_for("backup.remote_settings"))
     
     # Load current settings
-    settings = {}
-    if os.path.exists(settings_file):
-        with open(settings_file, 'r', encoding='utf-8') as f:
-            settings = json.load(f)
+    settings = load_json_document(settings_file, {})
     
     from flask import get_flashed_messages
     messages = get_flashed_messages(with_categories=True)

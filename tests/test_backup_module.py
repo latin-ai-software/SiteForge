@@ -35,6 +35,14 @@ def test_create_backup_file_creates_zip(backup_env):
     assert zipfile.is_zipfile(filepath)
 
 
+def test_create_backup_includes_encrypted_sophiadb_snapshot(backup_env):
+    with patch.object(backup_module, "export_encrypted_documents", return_value=b"encrypted snapshot"):
+        _, filepath = backup_module.create_backup_file()
+
+    with zipfile.ZipFile(filepath) as backup:
+        assert backup.read("sophiadb/documents.json.fernet") == b"encrypted snapshot"
+
+
 def test_list_backups_returns_existing_zips(backup_env):
     filename, _ = backup_module.create_backup_file()
     backups = backup_module.list_backups()

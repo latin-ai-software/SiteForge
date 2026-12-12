@@ -1,8 +1,8 @@
 """Setup/Configuration route for first-time initialization"""
 import os
-import json
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, session
 from lib.netdefense.auth.identitas_auth import IdentitasAuthManager
+from lib.data.sophia_db import load_json_document, save_json_document, load_text_document, save_text_document
 
 setup_bp = Blueprint('setup', __name__, url_prefix='/setup')
 
@@ -53,18 +53,9 @@ def load_settings(base_path):
     defaults = get_default_settings()
     settings_file = get_settings_file(base_path)
     
-    if os.path.exists(settings_file):
-        try:
-            with open(settings_file, 'r', encoding='utf-8') as f:
-                user_settings = json.load(f)
-                # Merge user settings over defaults
-                defaults.update(user_settings)
-                return defaults
-        except (json.JSONDecodeError, IOError) as e:
-            import logging
-            logging.getLogger(__name__).warning(f"Could not load settings: {e}")
-            return defaults
-    
+    user_settings = load_json_document(settings_file, None)
+    if user_settings is not None:
+        defaults.update(user_settings)
     return defaults
 
 def initialize_data_files(base_path):
@@ -89,12 +80,8 @@ def initialize_data_files(base_path):
     # Create required JSON files
     for filename, default_structure in required_files.items():
         filepath = os.path.join(data_dir, filename)
-        if not os.path.exists(filepath):
-            try:
-                with open(filepath, 'w', encoding='utf-8') as f:
-                    json.dump(default_structure, f, indent=4)
-            except Exception as e:
-                print(f"Warning: Could not create {filename}: {e}")
+        if load_json_document(filepath, None) is None:
+            save_json_document(filepath, default_structure)
     
     # Create required directories
     required_dirs = [
@@ -109,43 +96,24 @@ def initialize_data_files(base_path):
     
     # Create active_theme.txt if it doesn't exist
     theme_file = os.path.join(data_dir, 'active_theme.txt')
-    if not os.path.exists(theme_file):
-        try:
-            with open(theme_file, 'w', encoding='utf-8') as f:
-                f.write('default')
-        except Exception as e:
-            print(f"Warning: Could not create active_theme.txt: {e}")
+    if load_text_document(theme_file, None) is None:
+        save_text_document(theme_file, 'default')
 
 def is_setup_completed(base_path):
     """Check if setup has been completed"""
-    settings_file = get_settings_file(base_path)
-    if not os.path.exists(settings_file):
-        return False
-    
-    try:
-        with open(settings_file, 'r', encoding='utf-8') as f:
-            settings = json.load(f)
-        return settings.get('setup_completed', False)
-    except:
-        return False
+    settings = load_json_document(get_settings_file(base_path), {})
+    return settings.get('setup_completed', False)
 
 def mark_setup_completed(base_path):
     """Mark setup as completed"""
     settings_file = get_settings_file(base_path)
     os.makedirs(os.path.dirname(settings_file), exist_ok=True)
     
-    settings = {}
-    if os.path.exists(settings_file):
-        try:
-            with open(settings_file, 'r', encoding='utf-8') as f:
-                settings = json.load(f)
-        except:
-            settings = {}
+    settings = load_json_document(settings_file, {})
     
     settings['setup_completed'] = True
     
-    with open(settings_file, 'w', encoding='utf-8') as f:
-        json.dump(settings, f, indent=4, ensure_ascii=False)
+    save_json_document(settings_file, settings)
 
 @setup_bp.route('/', methods=['GET'])
 def setup_page():
@@ -212,8 +180,7 @@ def configure():
         os.makedirs(os.path.dirname(settings_file), exist_ok=True)
         settings['setup_completed'] = True
         
-        with open(settings_file, 'w', encoding='utf-8') as f:
-            json.dump(settings, f, indent=4, ensure_ascii=False)
+        save_json_document(settings_file, settings)
         
         # Create admin user
         auth_manager = IdentitasAuthManager(base_path)

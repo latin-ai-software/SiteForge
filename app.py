@@ -2,6 +2,12 @@ import os
 import sys
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(ROOT_DIR, '.env'))
+except ImportError:
+    pass  # python-dotenv not installed, use environment variables only
+
 VENDOR_DIR = os.path.join(ROOT_DIR, 'vendor')
 if os.path.isdir(VENDOR_DIR) and VENDOR_DIR not in sys.path:
     sys.path.insert(0, VENDOR_DIR)
@@ -10,6 +16,42 @@ if os.path.isdir(VENDOR_DIR) and VENDOR_DIR not in sys.path:
 def _is_pytest_running():
     """Return True when the app is being imported under pytest or CI test execution."""
     return os.environ.get('PYTEST_CURRENT_TEST') is not None or 'pytest' in sys.modules or os.environ.get('CI', '').lower() == 'true'
+
+
+def _configure_cluster(application):
+    if not application.config.get('LOAD_BALANCING_ENABLED'):
+        return None
+
+    import redis
+    from flask import Response
+    from lib.security.cluster_session import RedisSessionInterface
+
+    redis_url = application.config.get('REDIS_URL', 'redis://localhost:6379/0')
+    try:
+        redis_client = redis.Redis.from_url(redis_url, decode_responses=True)
+        redis_client.ping()
+    except (redis.RedisError, ValueError) as exc:
+        raise RuntimeError(
+            'Load balancing mode requires a reachable Redis instance at REDIS_URL. '
+            'Start Redis or disable LOAD_BALANCING_ENABLED.'
+        ) from exc
+
+    namespace = application.config.get('LOAD_BALANCING_NAMESPACE', 'siteforge')
+    application.session_interface = RedisSessionInterface(
+        redis_client=redis_client,
+        prefix=f'{namespace}:session:',
+        timeout=application.config.get('PERMANENT_SESSION_LIFETIME', 3600),
+    )
+
+    @application.errorhandler(redis.RedisError)
+    def redis_unavailable(error):
+        return Response(
+            'Shared cluster storage is temporarily unavailable.',
+            status=503,
+            mimetype='text/plain',
+        )
+
+    return redis_client
 
 
 def create_app(config_name=None):
@@ -45,13 +87,6 @@ def create_app(config_name=None):
 
     # Import models to ensure they're registered with SQLAlchemy
     from lib.data import modmail_models, notification_models
-
-    # Load environment variables
-    try:
-        from dotenv import load_dotenv
-        load_dotenv()
-    except ImportError:
-        pass  # python-dotenv not installed, use environment variables only
 
     # Initialize Flask app
     app = Flask(__name__)
@@ -106,6 +141,7 @@ def create_app(config_name=None):
     from config import get_config
     config_class = get_config(config_name)
     app.config.from_object(config_class)
+    cluster_redis_client = _configure_cluster(app)
 
     # Test mode must never trust spoofed forwarded headers, even if a proxy env value is set.
     is_testing_mode = bool(
@@ -138,21 +174,11 @@ def create_app(config_name=None):
         candidates = [entry.strip() for entry in forwarded_for.split(',') if entry.strip()]
         return candidates[0] if candidates else remote_ip
 
-    if app.config.get('LOAD_BALANCING_ENABLED'):
-        try:
-            import redis
-            from lib.security.cluster_session import RedisSessionInterface
-            redis_client = redis.Redis.from_url(app.config.get('REDIS_URL', 'redis://localhost:6379/0'), decode_responses=True)
-            redis_client.ping()
-            app.session_interface = RedisSessionInterface(redis_client=redis_client, prefix='siteforge:session:')
-        except Exception as exc:
-            raise RuntimeError(
-                'Load balancing mode requires a reachable Redis instance at REDIS_URL. Start Redis or disable LOAD_BALANCING_ENABLED.'
-            ) from exc
-
     # Initialize encryption system
     init_encryption(base_path)
     config_encryption = ConfigEncryption(base_path)
+    from lib.data.sophia_db import SophiaDBUnavailableError, configure_document_store
+    configure_document_store(base_path, testing=app.config.get('TESTING', False))
 
     # Add security headers to all responses
     add_security_headers(app)
@@ -168,9 +194,23 @@ def create_app(config_name=None):
         for path in (test_limits, test_lockouts):
             if os.path.exists(path):
                 os.remove(path)
-        rate_limiter = RateLimiter(base_path, limits_file=test_limits, lockouts_file=test_lockouts)
+        rate_limiter = RateLimiter(
+            base_path,
+            redis_url=app.config.get('REDIS_URL'),
+            load_balancing_enabled=app.config.get('LOAD_BALANCING_ENABLED', False),
+            namespace=app.config.get('LOAD_BALANCING_NAMESPACE', 'siteforge'),
+            redis_client=cluster_redis_client,
+            limits_file=test_limits,
+            lockouts_file=test_lockouts,
+        )
     else:
-        rate_limiter = RateLimiter(base_path)
+        rate_limiter = RateLimiter(
+            base_path,
+            redis_url=app.config.get('REDIS_URL'),
+            load_balancing_enabled=app.config.get('LOAD_BALANCING_ENABLED', False),
+            namespace=app.config.get('LOAD_BALANCING_NAMESPACE', 'siteforge'),
+            redis_client=cluster_redis_client,
+        )
 
     # Periodic cleanup task (in real deployment, use celery or similar)
     import threading
@@ -228,6 +268,12 @@ def create_app(config_name=None):
     # Health check endpoint
     @app.route('/health')
     def health_check():
+        if cluster_redis_client is not None:
+            import redis
+            try:
+                cluster_redis_client.ping()
+            except redis.RedisError:
+                return {'status': 'unhealthy', 'dependency': 'redis'}, 503
         return {'status': 'healthy'}, 200
 
     # Admin help page is now registered via admin_help_bp blueprint
@@ -327,7 +373,24 @@ def create_app(config_name=None):
 
     @app.errorhandler(500)
     def server_error(error):
+        original_exception = getattr(error, 'original_exception', None)
+        if cluster_redis_client is not None:
+            import redis
+            if isinstance(original_exception, redis.RedisError):
+                return Response(
+                    'Shared cluster storage is temporarily unavailable.',
+                    status=503,
+                    mimetype='text/plain',
+                )
         return render_template('error.html', error_code=500, error_message='Internal server error.'), 500
+
+    @app.errorhandler(SophiaDBUnavailableError)
+    def storage_unavailable(error):
+        return render_template(
+            'error.html',
+            error_code=503,
+            error_message='Application storage is temporarily unavailable. Please try again later.',
+        ), 503
 
     return app
 
@@ -361,13 +424,6 @@ from lib.netdefense.auth.identitas_auth import IdentitasAuthManager
 import os
 from datetime import datetime
 import yaml
-
-# Load environment variables
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except ImportError:
-    pass  # python-dotenv not installed, use environment variables only
 
 # Initialize Flask app
 app = Flask(__name__)
@@ -418,26 +474,24 @@ def inject_translator():
     lang = app.config.get('DEFAULT_LANG', 'en')
     try:
         settings_file = os.path.join(app.root_path, 'data', 'settings.json')
-        if os.path.exists(settings_file):
-            with open(settings_file, 'r', encoding='utf-8') as f:
-                settings = json.load(f)
-                # If site_language is set to a specific language, use it
-                if settings.get('site_language') and settings.get('site_language') != 'auto':
-                    lang = settings.get('site_language', 'en')
-                else:
-                    # Extract language from Accept-Language header
-                    current_lang = t._language or lang
-                    lang_raw = current_lang
-                    if ',' in lang_raw:
-                        lang = lang_raw.split(',')[0].strip()
-                    elif ';' in lang_raw:
-                        lang = lang_raw.split(';')[0].strip()
-                    else:
-                        lang = lang_raw.strip()
-                    
-                    # Ensure it's a valid language code (just the base language, no country)
-                    if '-' in lang:
-                        lang = lang.split('-')[0]
+        settings = load_json_document(settings_file, {})
+        # If site_language is set to a specific language, use it
+        if settings.get('site_language') and settings.get('site_language') != 'auto':
+            lang = settings.get('site_language', 'en')
+        else:
+            # Extract language from Accept-Language header
+            current_lang = t._language or lang
+            lang_raw = current_lang
+            if ',' in lang_raw:
+                lang = lang_raw.split(',')[0].strip()
+            elif ';' in lang_raw:
+                lang = lang_raw.split(';')[0].strip()
+            else:
+                lang = lang_raw.strip()
+            
+            # Ensure it's a valid language code (just the base language, no country)
+            if '-' in lang:
+                lang = lang.split('-')[0]
     except Exception:
         pass
 
@@ -454,6 +508,9 @@ base_path = os.path.abspath(os.path.dirname(__file__))
 # Apply secure configuration
 secure_config = SecureConfig.get_config(base_path)
 app.config.update(secure_config)
+from config import get_config
+app.config.from_object(get_config())
+cluster_redis_client = _configure_cluster(app)
 
 # Trust X-Forwarded headers only for explicitly configured proxy IPs.
 is_testing_mode = bool(
@@ -493,6 +550,13 @@ def get_client_ip():
 # Initialize encryption system
 init_encryption(base_path)
 config_encryption = ConfigEncryption(base_path)
+from lib.data.sophia_db import (
+    SophiaDBUnavailableError,
+    configure_document_store,
+    load_json_document,
+    save_json_document,
+)
+configure_document_store(base_path, testing=app.config.get('TESTING', False))
 
 # Add security headers to all responses
 add_security_headers(app)
@@ -504,9 +568,23 @@ if app.config.get('TESTING'):
     for path in (test_limits, test_lockouts):
         if os.path.exists(path):
             os.remove(path)
-    rate_limiter = RateLimiter(base_path, limits_file=test_limits, lockouts_file=test_lockouts)
+    rate_limiter = RateLimiter(
+        base_path,
+        redis_url=app.config.get('REDIS_URL'),
+        load_balancing_enabled=app.config.get('LOAD_BALANCING_ENABLED', False),
+        namespace=app.config.get('LOAD_BALANCING_NAMESPACE', 'siteforge'),
+        redis_client=cluster_redis_client,
+        limits_file=test_limits,
+        lockouts_file=test_lockouts,
+    )
 else:
-    rate_limiter = RateLimiter(base_path)
+    rate_limiter = RateLimiter(
+        base_path,
+        redis_url=app.config.get('REDIS_URL'),
+        load_balancing_enabled=app.config.get('LOAD_BALANCING_ENABLED', False),
+        namespace=app.config.get('LOAD_BALANCING_NAMESPACE', 'siteforge'),
+        redis_client=cluster_redis_client,
+    )
 
 # Periodic cleanup task (in real deployment, use celery or similar)
 import threading
@@ -553,6 +631,16 @@ app.register_blueprint(backup_bp)
 app.register_blueprint(youtube_bp)
 app.register_blueprint(modmail_bp)
 
+@app.route('/health')
+def health_check():
+    if cluster_redis_client is not None:
+        import redis
+        try:
+            cluster_redis_client.ping()
+        except redis.RedisError:
+            return {'status': 'unhealthy', 'dependency': 'redis'}, 503
+    return {'status': 'healthy'}, 200
+
 # Global variable to track loaded plugins
 loaded_plugins = set()
 available_plugins = set()
@@ -582,15 +670,7 @@ def load_plugins(application):
 
     # Load settings to check enabled plugins (use encryption manager for decryption)
     settings_file = os.path.join(application.root_path, "data", "settings.json")
-    settings = {}
-    if os.path.exists(settings_file):
-        try:
-            settings = config_encryption.encryption.load_json_file(settings_file, auto_decrypt=True)
-            if settings is None:
-                settings = {}
-        except Exception as e:
-            print(f"Warning: Could not load settings.json: {e}")
-            settings = {}
+    settings = load_json_document(settings_file, {})
     enabled_plugins = settings.get("enabled_plugins", {})
 
     for item in os.listdir(plugins_dir):
@@ -723,11 +803,7 @@ def track_visitor():
 
     # Check if analytics is enabled
     settings_file = os.path.join(app.root_path, 'data', 'settings.json')
-    if not os.path.exists(settings_file):
-        return
-
-    with open(settings_file, 'r', encoding='utf-8') as f:
-        settings = json.load(f)
+    settings = load_json_document(settings_file, {})
 
     # If analytics is enabled, cookie consent is automatically required
     if not settings.get('enable_analytics', False) or not (settings.get('require_cookie_consent', False) or settings.get('enable_analytics', False)):
@@ -740,11 +816,7 @@ def track_visitor():
 
     # Track the visitor
     analytics_file = os.path.join(app.root_path, 'data', 'analytics.json')
-    analytics = {"visitors": []}
-
-    if os.path.exists(analytics_file):
-        with open(analytics_file, 'r', encoding='utf-8') as f:
-            analytics = json.load(f)
+    analytics = load_json_document(analytics_file, {"visitors": []})
 
     visitor = {
         "timestamp": datetime.now().isoformat(),
@@ -760,8 +832,7 @@ def track_visitor():
     if len(analytics["visitors"]) > 10000:
         analytics["visitors"] = analytics["visitors"][-10000:]
 
-    with open(analytics_file, 'w', encoding='utf-8') as f:
-        json.dump(analytics, f, indent=4, default=str)
+    save_json_document(analytics_file, analytics)
 
     print(f"Analytics: Tracked visitor to {request.path}")  # Debug logging
 
@@ -804,11 +875,8 @@ def uploaded_file_legacy(filename):
 @app.route('/favicon.ico')
 def favicon():
     settings_file = os.path.join(app.root_path, 'data', 'settings.json')
-    favicon_filename = None
-    if os.path.exists(settings_file):
-        with open(settings_file, 'r', encoding='utf-8') as f:
-            settings = json.load(f)
-            favicon_filename = settings.get('favicon_filename')
+    settings = load_json_document(settings_file, {})
+    favicon_filename = settings.get('favicon_filename')
 
     if favicon_filename:
         uploads_dir = os.path.join(app.root_path, 'data', 'uploads')
@@ -832,11 +900,9 @@ def robots_txt():
     allow_robot_indexing = False
     robot_user_agents = ''
 
-    if os.path.exists(settings_file):
-        with open(settings_file, 'r', encoding='utf-8') as f:
-            settings = json.load(f)
-            allow_robot_indexing = settings.get('allow_robot_indexing', False)
-            robot_user_agents = settings.get('robot_user_agents', '').strip()
+    settings = load_json_document(settings_file, {})
+    allow_robot_indexing = settings.get('allow_robot_indexing', False)
+    robot_user_agents = settings.get('robot_user_agents', '').strip()
 
     if allow_robot_indexing:
         agents = [line.strip() for line in robot_user_agents.splitlines() if line.strip()] or ['*']
@@ -879,9 +945,27 @@ def not_found_error(error):
 @app.errorhandler(500)
 def internal_error(error):
     """Handle server errors"""
+    original_exception = getattr(error, 'original_exception', None)
+    if cluster_redis_client is not None:
+        import redis
+        if isinstance(original_exception, redis.RedisError):
+            return Response(
+                'Shared cluster storage is temporarily unavailable.',
+                status=503,
+                mimetype='text/plain',
+            )
     return render_template('error.html', 
                          error_code=500, 
                          error_message='Internal server error.'), 500
+
+
+@app.errorhandler(SophiaDBUnavailableError)
+def storage_unavailable(error):
+    return render_template(
+        'error.html',
+        error_code=503,
+        error_message='Application storage is temporarily unavailable. Please try again later.',
+    ), 503
 
 
 def handle_cli():

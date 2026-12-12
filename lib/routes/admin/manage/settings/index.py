@@ -8,6 +8,7 @@ from .....data.file_manager import FileManager
 from .....security import RateLimiter, InputValidator, validate_input, CSRFProtection, SecurityLogger
 from werkzeug.utils import secure_filename
 import json
+from .....data.sophia_db import load_json_document, save_json_document
 
 admin_settings_bp = Blueprint("admin_settings", __name__, url_prefix="/admin/settings")
 
@@ -32,10 +33,7 @@ def admin_settings_index():
     # Load current settings
     settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-
-    if os.path.exists(settings_file):
-        with open(settings_file, "r", encoding="utf-8") as f:
-            settings = json.load(f)
+    settings = load_json_document(settings_file, {})
 
     # Get available languages from translations folder
     translations_dir = os.path.join(current_app.root_path, "translations")
@@ -172,9 +170,7 @@ def save_settings():
     settings["enabled_plugins"] = {}
     old_settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        with open(settings_file, "r", encoding="utf-8") as f:
-            old_settings = json.load(f)
+    old_settings = load_json_document(settings_file, {})
     old_enabled_plugins = old_settings.get("enabled_plugins", {})
     previous_slideshow_images = old_settings.get("slideshow_images", []) or []
     previous_slideshow_background = old_settings.get("slideshow_background_image", "")
@@ -264,10 +260,7 @@ def save_settings():
                     settings["slideshow_images"].append(filename)
 
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    os.makedirs(os.path.dirname(settings_file), exist_ok=True)
-
-    with open(settings_file, "w", encoding="utf-8") as f:
-        json.dump(settings, f, indent=4)
+    save_json_document(settings_file, settings)
 
     if plugin_changed:
         schedule_restart()
@@ -290,11 +283,9 @@ def remove_slideshow_image():
         return jsonify({"status": "error", "message": "Missing filename"}), 400
 
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if not os.path.exists(settings_file):
+    settings = load_json_document(settings_file, {})
+    if not settings:
         return jsonify({"status": "error", "message": "Settings file not found"}), 404
-
-    with open(settings_file, "r", encoding="utf-8") as f:
-        settings = json.load(f)
 
     slideshow_images = settings.get("slideshow_images", []) or []
     if filename not in slideshow_images:
@@ -310,8 +301,7 @@ def remove_slideshow_image():
         except Exception:
             pass
 
-    with open(settings_file, "w", encoding="utf-8") as f:
-        json.dump(settings, f, indent=4)
+    save_json_document(settings_file, settings)
 
     return jsonify({"status": "ok", "message": "Image removed"})
 

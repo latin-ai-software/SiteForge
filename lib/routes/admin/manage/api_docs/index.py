@@ -5,6 +5,7 @@ import json
 from flask import Blueprint, render_template, request, jsonify, current_app
 from .....netdefense.auth.identitas_auth import IdentitasAuthManager
 from .....api_docs_generator import APIDocsGenerator
+from .....data.sophia_db import save_json_document
 
 admin_api_docs_bp = Blueprint("admin_api_docs", __name__, url_prefix="/admin/api-docs")
 
@@ -35,14 +36,11 @@ def generate_api_docs():
         docs_gen = APIDocsGenerator(current_app.root_path)
         docs = docs_gen.generate_docs(current_app)
         
-        # Save documentation to file
+        # Save documentation
         docs_file = os.path.join(current_app.root_path, "data", "api_docs.json")
-        os.makedirs(os.path.dirname(docs_file), exist_ok=True)
-        
-        with open(docs_file, 'w', encoding='utf-8') as f:
-            # Convert sets and other non-serializable values to JSON-safe data
-            docs_serializable = json.loads(json.dumps(docs, default=str))
-            json.dump(docs_serializable, f, indent=2)
+        # Convert sets and other non-serializable values to JSON-safe data
+        docs_serializable = json.loads(json.dumps(docs, default=str))
+        save_json_document(docs_file, docs_serializable)
         
         return jsonify({
             "status": "success",

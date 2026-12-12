@@ -1,11 +1,11 @@
 # lib/data/modmail_manager.py
 
 import os
-import json
 from datetime import datetime
 from sqlalchemy.orm import Session as DBSession
 from lib.netdefense.auth.identitas_auth import IdentitasAuthManager
 from lib.modmail_crypto import ModmailCrypto
+from lib.data.sophia_db import load_json_document, save_json_document
 
 # Import models to ensure they're registered with SQLAlchemy
 from Identitas.provider.models.user import User
@@ -23,39 +23,19 @@ class ModmailManager:
     def is_modmail_enabled(self) -> bool:
         """Check if modmail is enabled in settings"""
         settings_file = os.path.join(self.base_path, "data", "settings.json")
-        if os.path.exists(settings_file):
-            try:
-                with open(settings_file, "r", encoding="utf-8") as f:
-                    settings = json.load(f)
-                    return settings.get("modmail_enabled", False)
-            except:
-                pass
-        return False
+        settings = load_json_document(settings_file, {})
+        return settings.get("modmail_enabled", False)
 
     def set_modmail_enabled(self, enabled: bool) -> bool:
         """Enable or disable modmail"""
         settings_file = os.path.join(self.base_path, "data", "settings.json")
-        os.makedirs(os.path.dirname(settings_file), exist_ok=True)
-
-        # Load existing settings
-        settings = {}
-        if os.path.exists(settings_file):
-            try:
-                with open(settings_file, "r", encoding="utf-8") as f:
-                    settings = json.load(f)
-            except:
-                settings = {}
+        settings = load_json_document(settings_file, {})
 
         # Update modmail setting
         settings["modmail_enabled"] = enabled
 
-        # Save settings
-        try:
-            with open(settings_file, "w", encoding="utf-8") as f:
-                json.dump(settings, f, indent=2, ensure_ascii=False)
-            return True
-        except:
-            return False
+        save_json_document(settings_file, settings)
+        return True
 
     def get_subjects(self) -> list:
         """Get all active modmail subjects"""

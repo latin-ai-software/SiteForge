@@ -4,6 +4,7 @@ from .....netdefense.auth.identitas_auth import IdentitasAuthManager
 from .....data.post_manager import PostManager
 from .....data.file_manager import FileManager
 from .....data.media_manager import MediaManager
+from .....data.sophia_db import load_json_document
 from lib.newsletter import send_newsletter
 #lib/routes/admin/posts/index.py
 
@@ -29,13 +30,10 @@ def create_post_form():
     user = auth.current_user()
     if git_plugin_available:
         # Load git repos for current user
-        import json
         git_repos_file = os.path.join(BASE_PATH, "data", "git_repos.json")
-        if os.path.exists(git_repos_file):
-            with open(git_repos_file, "r", encoding="utf-8") as f:
-                repos_data = json.load(f)
-                user_repos = repos_data.get(user, {})
-                git_repos = list(user_repos.keys())
+        repos_data = load_json_document(git_repos_file, {})
+        user_repos = repos_data.get(user, {})
+        git_repos = list(user_repos.keys())
     return render_template("admin/posts/create.html", git_plugin_available=git_plugin_available, git_repos=git_repos, user=user, editor_mode="gutenberg")
 
 

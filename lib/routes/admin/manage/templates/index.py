@@ -1,9 +1,9 @@
 import os
-import json
 import uuid
 from flask import Blueprint, current_app, render_template, request, redirect, abort, jsonify
 from .....netdefense.auth.identitas_auth import IdentitasAuthManager
 from lib.newsletter import send_newsletter
+from lib.data.sophia_db import load_json_document, save_json_document, load_text_document, save_text_document
 
 admin_templates_bp = Blueprint("admin_templates", __name__, url_prefix="/admin/manage/templates")
 
@@ -21,23 +21,13 @@ def get_index_text_path():
 def load_index_texts():
     """Load all index texts from file"""
     path = get_index_text_path()
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                return data.get("texts", [])
-        except:
-            return []
-    return []
+    data = load_json_document(path, {})
+    return data.get("texts", [])
 
 def save_index_texts(texts):
     """Save all index texts to file"""
-    data_path = os.path.join(current_app.root_path, "data")
-    os.makedirs(data_path, exist_ok=True)
-    
     path = get_index_text_path()
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump({"texts": texts}, f, ensure_ascii=False, indent=2)
+    save_json_document(path, {"texts": texts})
 
 
 @admin_templates_bp.route("/", methods=["GET"])
@@ -48,11 +38,7 @@ def manage_templates():
 
     stylesheets = [f for f in os.listdir(static_path) if f.endswith(".css")]
 
-    active_theme = None
-    active_path = get_active_theme_path()
-    if os.path.exists(active_path):
-        with open(active_path, "r", encoding="utf-8") as f:
-            active_theme = f.read().strip()
+    active_theme = load_text_document(get_active_theme_path(), None)
 
     return render_template("admin/manage/templates/index.html",
                            stylesheets=stylesheets,
@@ -86,10 +72,7 @@ def activate_template(filename):
         abort(404)
 
     active_path = get_active_theme_path()
-    os.makedirs(os.path.dirname(active_path), exist_ok=True)
-
-    with open(active_path, "w", encoding="utf-8") as f:
-        f.write(filename)
+    save_text_document(active_path, filename)
 
     return redirect("/admin/manage/templates")
 

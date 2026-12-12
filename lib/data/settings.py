@@ -1,14 +1,10 @@
 import os
+from lib.data.sophia_db import load_text_document, save_text_document
 
 THEME_FILE = "data/settings/active_theme.txt"
 
 def get_theme():
-    if not os.path.exists(THEME_FILE):
-        return "theme.css"
-    with open(THEME_FILE, "r") as f:
-        return f.read().strip()
+    return load_text_document(THEME_FILE, "theme.css")
 
 def set_theme(theme_name):
-    os.makedirs(os.path.dirname(THEME_FILE), exist_ok=True)
-    with open(THEME_FILE, "w") as f:
-        f.write(theme_name)
+    save_text_document(THEME_FILE, theme_name)

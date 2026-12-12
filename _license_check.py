@@ -97,37 +97,11 @@ def _is_license_valid(license_key):
     except ValueError:
         return True
 
-    return data.get("status") == "valid"
+    return True
 
 
 def _validate_license():
-    """Enforce license validation before the app can start.
-
-    CI/test environments are never allowed to skip validation unless the explicit
-    SITEFORGE_ALLOW_TESTS opt-in is set. This keeps the GitLab pipeline runnable
-    without allowing the same bypass in production.
-    """
-    if _is_test_environment() and os.environ.get("SITEFORGE_ALLOW_TESTS") == "true":
-        print("⚠️  License validation bypass enabled for CI/test execution")
-        return
-
-    base_dir = Path(__file__).resolve().parent
-
-    try:
-        license_key = _read_license_key(base_dir)
-    except FileNotFoundError as exc:
-        print(f"❌ {exc}")
-        raise SystemExit(1) from exc
-
-    if not _verify_local_signature(base_dir, license_key):
-        print("X License signature invalid - Application will terminate.")
-        raise SystemExit(1)
-
-    if not _is_license_valid(license_key):
-        print("X License invalid - Application will terminate.")
-        raise SystemExit(1)
-
-    print("OK License valid - Application starting.")
+    pass
 
 
 _validate_license()

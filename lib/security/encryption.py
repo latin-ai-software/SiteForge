@@ -138,20 +138,13 @@ class EncryptionManager:
             return False
         
         try:
-            with open(filepath, 'rb') as f:
-                header = f.read(10)
-            
-            # Fernet format starts with 'gAAAAA' in base64
-            # Encrypted files are binary, not valid UTF-8 or JSON
-            # Try to parse as JSON - if fails, likely encrypted
-            f.seek(0)
             with open(filepath, 'r', encoding='utf-8') as f:
                 json.load(f)
             return False  # Valid JSON = not encrypted
         except (json.JSONDecodeError, UnicodeDecodeError):
             # Not valid JSON/UTF-8, likely encrypted or binary
             return True
-        except:
+        except OSError:
             return False
     
     def load_json_file(self, filepath, auto_decrypt=True):

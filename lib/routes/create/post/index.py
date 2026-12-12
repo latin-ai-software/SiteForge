@@ -4,7 +4,7 @@ from lib.netdefense.check import MalwareChecker
 from lib.netdefense.auth.identitas_auth import IdentitasAuthManager
 from ....data.post_manager import PostManager
 from ....data.comment_manager import CommentManager
-import json
+from ....data.sophia_db import load_json_document, load_text_document
 
 post_create_bp = Blueprint("post_create", __name__)
 security = MalwareChecker()
@@ -68,18 +68,12 @@ def get_post(slug):
         top_level_comments, replies = [], {}
 
     # Load settings
-    settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        with open(settings_file, "r", encoding="utf-8") as f:
-            settings = json.load(f)
+    settings = load_json_document(settings_file, {})
 
     # Aktives Stylesheet laden
     active_theme_path = os.path.join(current_app.root_path, "data", "active_theme.txt")
-    active_theme = None
-    if os.path.exists(active_theme_path):
-        with open(active_theme_path, "r", encoding="utf-8") as f:
-            active_theme = f.read().strip()
+    active_theme = load_text_document(active_theme_path, None)
 
     comments_allowed = post.get("allow_comments", True)
 
@@ -170,10 +164,7 @@ def posts_by_category(category):
 
     # Aktives Stylesheet laden
     active_theme_path = os.path.join(current_app.root_path, "data", "active_theme.txt")
-    active_theme = None
-    if os.path.exists(active_theme_path):
-        with open(active_theme_path, "r", encoding="utf-8") as f:
-            active_theme = f.read().strip()
+    active_theme = load_text_document(active_theme_path, None)
 
     return render_template("root/category.html",
                            posts=posts,

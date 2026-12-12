@@ -1,5 +1,4 @@
 import os
-import sys
 import json
 from flask import current_app
 from lib.netdefense.auth.identitas_auth import IdentitasAuthManager
@@ -10,13 +9,6 @@ try:
     _cache_available = True
 except ImportError:
     _cache_available = False
-
-# Add Identitas project root to path so Identitas can be imported consistently
-IDENTITAS_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../Identitas"))
-IDENTITAS_ROOT = os.path.abspath(os.path.dirname(IDENTITAS_PATH))
-for path_entry in (IDENTITAS_ROOT, IDENTITAS_PATH):
-    if path_entry not in sys.path:
-        sys.path.insert(0, path_entry)
 
 class UserManager:
     def __init__(self, base_path):

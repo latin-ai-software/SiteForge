@@ -1,20 +1,14 @@
 import os
-import json
 import re
 import smtplib
 from email.message import EmailMessage
 from flask import current_app, request
+from lib.data.sophia_db import load_json_document, save_json_document
 
 
 def load_settings():
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        try:
-            with open(settings_file, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            current_app.logger.exception("Failed to load settings for newsletter")
-    return {}
+    return load_json_document(settings_file, {})
 
 
 def get_newsletter_subscribers_path():
@@ -23,23 +17,16 @@ def get_newsletter_subscribers_path():
 
 def load_newsletter_subscribers():
     path = get_newsletter_subscribers_path()
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, list):
-                    return data
-        except Exception:
-            current_app.logger.exception("Failed to load newsletter subscribers")
-    return []
+    data = load_json_document(path, [])
+    if not isinstance(data, list):
+        raise TypeError("Newsletter subscribers document must contain a list")
+    return data
 
 
 def save_newsletter_subscribers(subscribers):
     path = get_newsletter_subscribers_path()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(sorted(set(subscribers)), f, indent=2)
+        save_json_document(path, sorted(set(subscribers)))
         return True
     except Exception:
         current_app.logger.exception("Failed to save newsletter subscribers")

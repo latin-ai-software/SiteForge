@@ -3,6 +3,8 @@
 ## Overview
 Comprehensive security improvements including DDOS protection, rate limiting, CSRF protection, input validation, and secure headers.
 
+> Current storage note: production rate-limit and account-lockout records are stored in SophiaDB unless Redis is configured. JSON file paths below refer to legacy data or test mode.
+
 ---
 
 ## 1. DDOS Protection & Rate Limiting
