@@ -64,3 +64,6 @@ htmlcov/
 /static/slideshow/*
 !/static/slideshow/SiteSmith.png
 /static/sitemap.xml
+/cluster-demo/
+/master.key
+/data.db

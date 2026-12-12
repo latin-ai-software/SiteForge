@@ -2,9 +2,9 @@
 YouTube API route for fetching latest videos via RSS
 """
 import os
-import json
 from flask import Blueprint, current_app, jsonify
 from ...youtube_helper import YouTubeHelper
+from ...data.sophia_db import load_json_document
 
 youtube_bp = Blueprint("youtube", __name__, url_prefix="/api/youtube")
 
@@ -12,13 +12,7 @@ youtube_bp = Blueprint("youtube", __name__, url_prefix="/api/youtube")
 def get_settings():
     """Load settings from JSON file"""
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        try:
-            with open(settings_file, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except:
-            return {}
-    return {}
+    return load_json_document(settings_file, {})
 
 
 @youtube_bp.route("/latest-videos", methods=["GET"])

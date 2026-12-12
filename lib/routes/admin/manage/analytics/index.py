@@ -2,8 +2,8 @@ import os
 from flask import Blueprint, render_template, request, jsonify, current_app
 from .....netdefense.auth.identitas_auth import IdentitasAuthManager
 from .....data.comment_manager import CommentManager
-import json
 from datetime import datetime, timedelta
+from lib.data.sophia_db import load_json_document, save_json_document
 
 admin_analytics_bp = Blueprint("admin_analytics", __name__, url_prefix="/admin/analytics")
 
@@ -16,26 +16,18 @@ comment_manager = CommentManager(BASE_PATH)
 ANALYTICS_FILE = os.path.join(BASE_PATH, "data", "analytics.json")
 
 def _load_analytics():
-    if not os.path.exists(ANALYTICS_FILE):
-        return {"visitors": []}
-    with open(ANALYTICS_FILE, "r", encoding="utf-8") as f:
-        return json.load(f)
+    return load_json_document(ANALYTICS_FILE, {"visitors": []})
 
 def _save_analytics(data):
-    os.makedirs(os.path.dirname(ANALYTICS_FILE), exist_ok=True)
-    with open(ANALYTICS_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4, default=str)
+    save_json_document(ANALYTICS_FILE, data)
 
 # ANALYTICS: Dashboard anzeigen
 @admin_analytics_bp.route("/", methods=["GET"])
 @auth.require_admin
 def admin_analytics_index():
     # Load settings
-    settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        with open(settings_file, "r", encoding="utf-8") as f:
-            settings = json.load(f)
+    settings = load_json_document(settings_file, {})
 
     # Check if analytics is enabled
     if not settings.get("enable_analytics", False):
@@ -73,10 +65,7 @@ def admin_analytics_index():
 
 def _load_comments_data():
     comments_file = os.path.join(BASE_PATH, "data", "comments.json")
-    if not os.path.exists(comments_file):
-        return {}
-    with open(comments_file, "r", encoding="utf-8") as f:
-        return json.load(f)
+    return load_json_document(comments_file, {})
 
 # POST: Kommentar löschen
 @admin_analytics_bp.route("/comments/delete", methods=["POST"])
@@ -112,10 +101,7 @@ def manage_comments():
     all_comments.sort(key=lambda x: x["created_at"], reverse=True)
 
     # Load settings for template
-    settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        with open(settings_file, "r", encoding="utf-8") as f:
-            settings = json.load(f)
+    settings = load_json_document(settings_file, {})
 
     return render_template("admin/analytics/comments.html", comments=all_comments, settings=settings)

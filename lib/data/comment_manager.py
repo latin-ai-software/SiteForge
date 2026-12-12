@@ -1,6 +1,6 @@
 import os
-import json
 from datetime import datetime
+from lib.data.sophia_db import load_json_document, save_json_document
 
 # Add Intermediarium cache
 try:
@@ -22,17 +22,14 @@ class CommentManager:
             self._comment_cache = None
 
     def _ensure_comments_file(self):
-        if not os.path.exists(self.comments_file):
-            with open(self.comments_file, "w", encoding="utf-8") as f:
-                json.dump({}, f)
+        if load_json_document(self.comments_file, None) is None:
+            save_json_document(self.comments_file, {})
 
     def _load_comments(self):
-        with open(self.comments_file, "r", encoding="utf-8") as f:
-            return json.load(f)
+        return load_json_document(self.comments_file, {})
 
     def _save_comments(self, data):
-        with open(self.comments_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4, default=str)
+        save_json_document(self.comments_file, data)
 
     def add_comment(self, post_id, author, content, parent_id=None):
         comments = self._load_comments()

@@ -1,8 +1,8 @@
 import os
-import json
 from flask import Blueprint, current_app, session, render_template, request, abort, redirect, url_for
 from ...data.post_manager import PostManager
 from ...data.comment_manager import CommentManager
+from ...data.sophia_db import load_json_document, load_text_document
 from ...netdefense.auth.identitas_auth import IdentitasAuthManager
 from lib.newsletter import subscribe_email
 
@@ -17,28 +17,16 @@ auth = IdentitasAuthManager(BASE_PATH)
 def get_index_text():
     """Load active custom index page text from data file"""
     index_text_path = os.path.join(current_app.root_path, "data", "index_texts.json")
-    if os.path.exists(index_text_path):
-        try:
-            with open(index_text_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                texts = data.get("texts", [])
-                active_text = next((t for t in texts if t.get("active")), None)
-                return active_text.get("content", "") if active_text else ""
-        except:
-            return ""
-    return ""
+    data = load_json_document(index_text_path, {})
+    texts = data.get("texts", [])
+    active_text = next((t for t in texts if t.get("active")), None)
+    return active_text.get("content", "") if active_text else ""
 
 def get_all_index_texts():
     """Load all custom index page texts from data file"""
     index_text_path = os.path.join(current_app.root_path, "data", "index_texts.json")
-    if os.path.exists(index_text_path):
-        try:
-            with open(index_text_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                return data.get("texts", [])
-        except:
-            return []
-    return []
+    data = load_json_document(index_text_path, {})
+    return data.get("texts", [])
 
 @root_bp.route("/", methods=["GET"])
 def index():
@@ -46,15 +34,8 @@ def index():
     categories = post_manager.get_all_categories()
 
     # Load settings with safe defaults
-    settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        try:
-            with open(settings_file, "r", encoding="utf-8") as f:
-                settings = json.load(f)
-        except (json.JSONDecodeError, IOError) as e:
-            current_app.logger.warning(f"Could not load settings.json: {e}")
-            settings = {}
+    settings = load_json_document(settings_file, {})
     
     # Ensure all required settings keys exist with defaults
     settings.setdefault('embed_favicon_in_html', True)
@@ -75,10 +56,7 @@ def index():
 
     # Aktives Stylesheet laden
     active_theme_path = os.path.join(current_app.root_path, "data", "active_theme.txt")
-    active_theme = None
-    if os.path.exists(active_theme_path):
-        with open(active_theme_path, "r", encoding="utf-8") as f:
-            active_theme = f.read().strip()
+    active_theme = load_text_document(active_theme_path, None)
 
     # Get custom index texts
     all_index_texts = get_all_index_texts()
@@ -108,17 +86,11 @@ def newsletter_signup():
         ok, message = subscribe_email(email)
         success = ok
 
-    settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        with open(settings_file, "r", encoding="utf-8") as f:
-            settings = json.load(f)
+    settings = load_json_document(settings_file, {})
 
     active_theme_path = os.path.join(current_app.root_path, "data", "active_theme.txt")
-    active_theme = None
-    if os.path.exists(active_theme_path):
-        with open(active_theme_path, "r", encoding="utf-8") as f:
-            active_theme = f.read().strip()
+    active_theme = load_text_document(active_theme_path, None)
 
     posts = post_manager.get_posts(limit=10)
     categories = post_manager.get_all_categories()
@@ -149,23 +121,14 @@ def index_text_detail(text_id):
     categories = post_manager.get_all_categories()
 
     # Load settings with safe defaults
-    settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        try:
-            with open(settings_file, "r", encoding="utf-8") as f:
-                settings = json.load(f)
-        except (json.JSONDecodeError, IOError) as e:
-            current_app.logger.warning(f"Could not load settings.json: {e}")
+    settings = load_json_document(settings_file, {})
     
     settings.setdefault('embed_favicon_in_html', True)
 
     # Aktives Stylesheet laden
     active_theme_path = os.path.join(current_app.root_path, "data", "active_theme.txt")
-    active_theme = None
-    if os.path.exists(active_theme_path):
-        with open(active_theme_path, "r", encoding="utf-8") as f:
-            active_theme = f.read().strip()
+    active_theme = load_text_document(active_theme_path, None)
 
     top_level_comments, replies = comment_manager.get_comments(f"index_text:{text_id}")
 
@@ -215,23 +178,14 @@ def profile():
     categories = post_manager.get_all_categories()
 
     # Load settings with safe defaults
-    settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        try:
-            with open(settings_file, "r", encoding="utf-8") as f:
-                settings = json.load(f)
-        except (json.JSONDecodeError, IOError) as e:
-            current_app.logger.warning(f"Could not load settings.json: {e}")
+    settings = load_json_document(settings_file, {})
     
     settings.setdefault('embed_favicon_in_html', True)
 
     # Aktives Stylesheet laden
     active_theme_path = os.path.join(current_app.root_path, "data", "active_theme.txt")
-    active_theme = None
-    if os.path.exists(active_theme_path):
-        with open(active_theme_path, "r", encoding="utf-8") as f:
-            active_theme = f.read().strip()
+    active_theme = load_text_document(active_theme_path, None)
 
     # Get user data
     user_data = None
@@ -259,17 +213,11 @@ def search():
         posts = post_manager.search_posts(query)
 
     # Load settings
-    settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        with open(settings_file, "r", encoding="utf-8") as f:
-            settings = json.load(f)
+    settings = load_json_document(settings_file, {})
 
     active_theme_path = os.path.join(current_app.root_path, "data", "active_theme.txt")
-    active_theme = None
-    if os.path.exists(active_theme_path):
-        with open(active_theme_path, "r", encoding="utf-8") as f:
-            active_theme = f.read().strip()
+    active_theme = load_text_document(active_theme_path, None)
 
     return render_template("root/search.html",
                            query=query,

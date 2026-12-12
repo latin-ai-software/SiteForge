@@ -1,10 +1,10 @@
 """SEO Admin Route - SEO analysis and management panel."""
 
 import os
-import json
 from flask import Blueprint, render_template, request, jsonify, current_app
 from .....netdefense.auth.identitas_auth import IdentitasAuthManager
 from .....data.post_manager import PostManager
+from .....data.sophia_db import load_json_document, save_json_document
 from .....seo_analyzer import SEOAnalyzer
 
 admin_seo_bp = Blueprint("admin_seo", __name__, url_prefix="/admin/seo")
@@ -88,13 +88,7 @@ def _create_file_if_missing(file_path, content):
 
 def _load_settings(base_path):
     settings_file = os.path.join(base_path, 'data', 'settings.json')
-    if os.path.exists(settings_file):
-        try:
-            with open(settings_file, 'r', encoding='utf-8') as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
+    return load_json_document(settings_file, {})
 
 
 def _normalize_base_url(url):
@@ -154,16 +148,10 @@ def _apply_fix(base_path, fix_key, base_url='http://localhost:5000'):
 @auth.require_admin
 def seo_index():
     """SEO Analysis Dashboard."""
-    settings_file = os.path.join(current_app.root_path, 'data', 'settings.json')
     site_url = request.host_url.rstrip('/')
-    if os.path.exists(settings_file):
-        try:
-            with open(settings_file, 'r', encoding='utf-8') as f:
-                settings = json.load(f)
-                if settings.get('domain'):
-                    site_url = _normalize_base_url(settings.get('domain'))
-        except Exception:
-            pass
+    settings = _load_settings(current_app.root_path)
+    if settings.get('domain'):
+        site_url = _normalize_base_url(settings.get('domain'))
 
     analyzer = SEOAnalyzer(current_app.root_path, site_url=site_url)
     analysis_results = analyzer.analyze()
@@ -182,26 +170,17 @@ def seo_index():
 def run_seo_analysis():
     """Run SEO analysis and return results as JSON."""
     try:
-        settings_file = os.path.join(current_app.root_path, 'data', 'settings.json')
         site_url = request.host_url.rstrip('/')
-        if os.path.exists(settings_file):
-            try:
-                with open(settings_file, 'r', encoding='utf-8') as f:
-                    settings = json.load(f)
-                    if settings.get('domain'):
-                        site_url = _normalize_base_url(settings.get('domain'))
-            except Exception:
-                pass
+        settings = _load_settings(current_app.root_path)
+        if settings.get('domain'):
+            site_url = _normalize_base_url(settings.get('domain'))
 
         analyzer = SEOAnalyzer(current_app.root_path, site_url=site_url)
         analysis_results = analyzer.analyze()
         
-        # Save analysis to file
+        # Save analysis
         analysis_file = os.path.join(current_app.root_path, "data", "seo_analysis.json")
-        os.makedirs(os.path.dirname(analysis_file), exist_ok=True)
-        
-        with open(analysis_file, 'w', encoding='utf-8') as f:
-            json.dump(analysis_results, f, indent=2, default=str)
+        save_json_document(analysis_file, analysis_results)
         
         return jsonify({
             "status": "success",
@@ -228,15 +207,9 @@ def seo_fix_issue():
             }), 400
 
         base_url = request.host_url.rstrip('/')
-        settings_file = os.path.join(current_app.root_path, 'data', 'settings.json')
-        if os.path.exists(settings_file):
-            try:
-                with open(settings_file, 'r', encoding='utf-8') as f:
-                    settings = json.load(f)
-                    if settings.get('domain'):
-                        base_url = _normalize_base_url(settings.get('domain'))
-            except Exception:
-                pass
+        settings = _load_settings(current_app.root_path)
+        if settings.get('domain'):
+            base_url = _normalize_base_url(settings.get('domain'))
 
         success = _apply_fix(current_app.root_path, fix_key, base_url)
         if not success:
@@ -261,16 +234,10 @@ def seo_fix_issue():
 def generate_sitemap():
     """Generate or refresh sitemap.xml for the site."""
     try:
-        settings_file = os.path.join(current_app.root_path, 'data', 'settings.json')
         base_url = request.host_url.rstrip('/')
-        if os.path.exists(settings_file):
-            try:
-                with open(settings_file, 'r', encoding='utf-8') as f:
-                    settings = json.load(f)
-                    if settings.get('domain'):
-                        base_url = _normalize_base_url(settings.get('domain'))
-            except Exception:
-                pass
+        settings = _load_settings(current_app.root_path)
+        if settings.get('domain'):
+            base_url = _normalize_base_url(settings.get('domain'))
 
         sitemap_file = os.path.join(current_app.root_path, 'static', 'sitemap.xml')
         sitemap_content = _generate_sitemap_content(base_url)
@@ -296,10 +263,8 @@ def seo_history():
     """Get SEO analysis history."""
     try:
         analysis_file = os.path.join(current_app.root_path, "data", "seo_analysis.json")
-        
-        if os.path.exists(analysis_file):
-            with open(analysis_file, 'r', encoding='utf-8') as f:
-                analysis_data = json.load(f)
+        analysis_data = load_json_document(analysis_file, None)
+        if analysis_data is not None:
             return jsonify({
                 "status": "success",
                 "data": analysis_data

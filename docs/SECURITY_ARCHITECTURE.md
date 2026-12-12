@@ -1,5 +1,7 @@
 # Security Architecture Diagram
 
+> This diagram predates SophiaDB integration. In the current app, production settings, content metadata, rate-limit, and lockout records use SophiaDB; uploaded blobs, generated files, and Identitas authentication remain file- or SQLite-backed. JSON paths in the diagram describe legacy data or test mode.
+
 ## System Overview
 
 ```

@@ -12,6 +12,7 @@ class Config:
 
     # Cluster / load balancing
     LOAD_BALANCING_ENABLED = str(os.environ.get('LOAD_BALANCING_ENABLED', 'false')).lower() in {'1', 'true', 'yes', 'on'}
+    LOAD_BALANCING_NAMESPACE = os.environ.get('LOAD_BALANCING_NAMESPACE', 'siteforge')
     REDIS_URL = os.environ.get('REDIS_URL') or 'redis://localhost:6379/0'
     SESSION_COOKIE_NAME = os.environ.get('SESSION_COOKIE_NAME', 'siteforge_session')
     SESSION_COOKIE_SECURE = True

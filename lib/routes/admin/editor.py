@@ -1,12 +1,11 @@
 import os
-import json
 from flask import Blueprint, render_template, request, jsonify, current_app
+from lib.data.sophia_db import load_json_document, save_json_document
 
 editor_bp = Blueprint('admin_editor', __name__, url_prefix='/admin/editor')
 
 BASE_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.."))
 PAGES_DIR = os.path.join(BASE_PATH, 'data', 'pages')
-os.makedirs(PAGES_DIR, exist_ok=True)
 
 
 def page_path(name):
@@ -19,14 +18,7 @@ def generated_path(name):
 
 def load_settings():
     settings_file = os.path.join(current_app.root_path, 'data', 'settings.json')
-    settings = {}
-    if os.path.exists(settings_file):
-        try:
-            with open(settings_file, 'r', encoding='utf-8') as f:
-                settings = json.load(f)
-        except Exception:
-            settings = {}
-    return settings
+    return load_json_document(settings_file, {})
 
 
 def default_dsl_for(page_name):
@@ -108,10 +100,8 @@ def editor(page_name='home'):
 @editor_bp.route('/api/page/<page_name>', methods=['GET'])
 def get_page(page_name):
     p = page_path(page_name)
-    if os.path.exists(p):
-        with open(p, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-    else:
+    data = load_json_document(p, None)
+    if data is None:
         # Try to parse existing site template into DSL first
         parsed = parse_template_to_dsl(page_name)
         if parsed:
@@ -127,8 +117,7 @@ def save_page(page_name):
     try:
         payload = request.get_json() or {}
         p = page_path(page_name)
-        with open(p, 'w', encoding='utf-8') as f:
-            json.dump(payload, f, ensure_ascii=False, indent=2)
+        save_json_document(p, payload)
         # Also generate Jinja HTML from DSL and store it so the site can render it directly
         try:
             jinja = render_dsl_to_jinja(payload)

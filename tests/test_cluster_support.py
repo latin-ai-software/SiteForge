@@ -1,146 +1,266 @@
-import os
-import pickle
-import socket
-import subprocess
-import sys
+from concurrent.futures import ThreadPoolExecutor
+from http.cookies import SimpleCookie
 import time
+import uuid
 
+import fakeredis
 import pytest
-from flask import Flask, request
+import redis
+from flask import Flask, request, session
 
 from lib.security.cluster_session import RedisSessionInterface
 from lib.security.ratelimiter import RateLimiter
 
-try:
-    import fakeredis
-except Exception:
-    fakeredis = None
+
+@pytest.fixture
+def redis_server():
+    return fakeredis.FakeServer()
 
 
-def ensure_redis_running(port=6379, db=15):
-    if fakeredis is not None:
-        return fakeredis.FakeRedis(decode_responses=False)
-
-    pytest.skip("No in-memory Redis-compatible backend is available for the cluster test")
-
-
-def test_cluster_mode_rate_limiter_is_shared_across_instances():
-    redis_client = ensure_redis_running()
-
-    limiter_a = RateLimiter(
+def create_limiter(server, namespace, max_requests=100, window_seconds=60):
+    client = fakeredis.FakeRedis(server=server, decode_responses=True)
+    return RateLimiter(
         "/tmp/siteforge-cluster-test",
-        max_requests=2,
-        window_seconds=60,
-        redis_url="redis://unused",
+        max_requests=max_requests,
+        window_seconds=window_seconds,
         load_balancing_enabled=True,
-        namespace="cluster-proof",
-        redis_client=redis_client,
+        namespace=namespace,
+        redis_client=client,
     )
-    limiter_b = RateLimiter(
-        "/tmp/siteforge-cluster-test",
-        max_requests=2,
-        window_seconds=60,
-        redis_url="redis://unused",
-        load_balancing_enabled=True,
-        namespace="cluster-proof",
-        redis_client=redis_client,
+
+
+def create_session_app(redis_client, prefix="siteforge:session:", timeout=3600):
+    app = Flask(f"cluster-node-{uuid.uuid4().hex}")
+    app.config.update(
+        SECRET_KEY="cluster-test-secret",
+        SESSION_COOKIE_NAME="siteforge_session",
+        SESSION_COOKIE_SECURE=False,
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        PERMANENT_SESSION_LIFETIME=timeout,
     )
+    app.session_interface = RedisSessionInterface(
+        redis_client=redis_client,
+        prefix=prefix,
+        timeout=timeout,
+    )
+
+    @app.get("/set")
+    def set_value():
+        session["user_id"] = "shared-user"
+        session["language"] = "de"
+        session.permanent = True
+        return "saved"
+
+    @app.get("/read")
+    def read_value():
+        return session.get("user_id", "anonymous")
+
+    @app.get("/clear")
+    def clear_value():
+        session.clear()
+        return "cleared"
+
+    return app
+
+
+def session_id_from(response):
+    cookie = SimpleCookie()
+    cookie.load(response.headers["Set-Cookie"])
+    return cookie["siteforge_session"].value
+
+
+def test_rate_limit_is_shared_across_independent_nodes(redis_server):
+    namespace = f"cluster-proof:{uuid.uuid4().hex}"
+    limiter_a = create_limiter(redis_server, namespace, max_requests=2)
+    limiter_b = create_limiter(redis_server, namespace, max_requests=2)
 
     assert limiter_a.is_rate_limited("shared-ip") is False
     assert limiter_b.is_rate_limited("shared-ip") is False
     assert limiter_a.is_rate_limited("shared-ip") is True
 
 
-def test_cluster_mode_requires_redis_when_enabled():
-    with pytest.raises(RuntimeError, match="Redis"):
+def test_concurrent_nodes_cannot_exceed_shared_rate_limit(redis_server):
+    namespace = f"cluster-race:{uuid.uuid4().hex}"
+    limit = 7
+    limiters = [
+        create_limiter(redis_server, namespace, max_requests=limit)
+        for _ in range(20)
+    ]
+
+    def request(index):
+        return limiters[index % len(limiters)].is_rate_limited("contended-client")
+
+    with ThreadPoolExecutor(max_workers=len(limiters)) as executor:
+        results = list(executor.map(request, range(40)))
+
+    assert results.count(False) == limit
+    assert results.count(True) == 40 - limit
+
+
+def test_rate_limit_window_expires(redis_server):
+    namespace = f"cluster-window:{uuid.uuid4().hex}"
+    limiter = create_limiter(
+        redis_server,
+        namespace,
+        max_requests=1,
+        window_seconds=1,
+    )
+
+    assert limiter.is_rate_limited("client") is False
+    assert limiter.is_rate_limited("client") is True
+    time.sleep(1.1)
+    assert limiter.is_rate_limited("client") is False
+
+
+def test_failed_login_attempts_are_shared_and_atomic(redis_server):
+    namespace = f"cluster-lockout:{uuid.uuid4().hex}"
+    limiter_a = create_limiter(redis_server, namespace)
+    limiter_b = create_limiter(redis_server, namespace)
+
+    def failed_login(index):
+        limiter = limiter_a if index % 2 else limiter_b
+        limiter.record_failed_login(
+            "alice",
+            max_attempts=5,
+            lockout_duration=30,
+        )
+
+    with ThreadPoolExecutor(max_workers=12) as executor:
+        list(executor.map(failed_login, range(24)))
+
+    locked, message = limiter_b.check_login_attempt("alice")
+    assert locked is True
+    assert "locked" in message.lower()
+    payload = limiter_a._decode_redis_mapping(
+        limiter_a._redis.hgetall(limiter_a._lockout_key("alice"))
+    )
+    assert int(payload["attempts"]) == 5
+
+
+def test_expired_lockout_is_removed_safely(redis_server):
+    namespace = f"cluster-lockout-expiry:{uuid.uuid4().hex}"
+    limiter = create_limiter(redis_server, namespace)
+
+    limiter.record_failed_login("alice", max_attempts=1, lockout_duration=1)
+    assert limiter.check_login_attempt("alice")[0] is True
+    time.sleep(1.1)
+
+    assert limiter.check_login_attempt("alice") == (False, None)
+    assert limiter._redis.exists(limiter._lockout_key("alice")) == 0
+
+
+def test_redis_rate_limiter_fails_closed_when_backend_is_down(monkeypatch, tmp_path):
+    class BrokenRedis:
+        def ping(self):
+            raise redis.ConnectionError("redis is down")
+
+    monkeypatch.setattr(redis.Redis, "from_url", lambda *args, **kwargs: BrokenRedis())
+
+    with pytest.raises(RuntimeError, match="Redis is required"):
         RateLimiter(
-            "/tmp/siteforge-cluster-test",
-            max_requests=2,
-            window_seconds=60,
-            redis_url="redis://127.0.0.1:65535/0",
+            str(tmp_path),
+            redis_url="redis://unavailable/0",
             load_balancing_enabled=True,
-            namespace="cluster-proof",
         )
 
 
-def test_redis_session_interface_round_trips_data():
-    redis_client = ensure_redis_running()
-    app = Flask(__name__)
-    app.config["SESSION_COOKIE_NAME"] = "siteforge_session"
-    interface = RedisSessionInterface(redis_client=redis_client, prefix="siteforge:session:")
+def test_redis_rate_check_does_not_allow_when_backend_fails(redis_server):
+    limiter = create_limiter(redis_server, f"cluster-outage:{uuid.uuid4().hex}")
 
-    session_data = {"user_id": "demo-user", "language": "de"}
-    redis_client.setex("siteforge:session:test-session", 3600, pickle.dumps(session_data))
+    def fail_eval(*args, **kwargs):
+        raise redis.ConnectionError("redis is down")
 
-    with app.test_request_context("/", headers={"Cookie": "siteforge_session=test-session"}):
-        session = interface.open_session(app, request)
-        assert session == session_data
-
-    class DummySession(dict):
-        sid = "saved-session"
-
-    response = object()
-    interface.save_session(app, DummySession({"status": "ok"}), response)
-    assert pickle.loads(redis_client.get("siteforge:session:saved-session")) == {"status": "ok"}
+    limiter._redis.eval = fail_eval
+    with pytest.raises(redis.ConnectionError):
+        limiter.is_rate_limited("client")
 
 
-def test_redis_backed_rate_limit_state_round_trips():
-    redis_client = ensure_redis_running()
-    limiter = RateLimiter(
-        "/tmp/siteforge-cluster-test",
-        max_requests=2,
-        window_seconds=60,
-        namespace="redis-roundtrip",
-        redis_client=redis_client,
+def test_sessions_round_trip_across_independent_nodes(redis_server):
+    prefix = f"cluster-sessions:{uuid.uuid4().hex}:"
+    app_a = create_session_app(
+        fakeredis.FakeRedis(server=redis_server, decode_responses=True),
+        prefix,
+    )
+    app_b = create_session_app(
+        fakeredis.FakeRedis(server=redis_server, decode_responses=True),
+        prefix,
     )
 
-    assert limiter.is_rate_limited("redis-user") is False
-    assert limiter.is_rate_limited("redis-user") is False
+    response = app_a.test_client().get("/set")
+    session_id = session_id_from(response)
+    assert response.headers["Set-Cookie"].lower().find("httponly") >= 0
 
-    limiter._save_limits({"redis-user": [1.0, 2.0], "empty-user": []})
-    assert limiter._load_limits()["redis-user"] == [1.0, 2.0]
-
-    limiter._save_lockouts({"alice": {"attempts": 2, "locked_until": None}})
-    lockouts = limiter._load_lockouts()
-    assert lockouts["alice"]["attempts"] == 2
-    assert lockouts["alice"]["locked_until"] is None
+    client_b = app_b.test_client()
+    client_b.set_cookie("siteforge_session", session_id)
+    assert client_b.get("/read").get_data(as_text=True) == "shared-user"
 
 
-def test_redis_login_lockout_expires_and_clears():
-    redis_client = ensure_redis_running()
-    limiter = RateLimiter(
-        "/tmp/siteforge-cluster-test",
-        max_requests=2,
-        window_seconds=60,
-        namespace="redis-lockout",
-        redis_client=redis_client,
-    )
+def test_logout_removes_shared_session_and_cookie(redis_server):
+    prefix = f"cluster-logout:{uuid.uuid4().hex}:"
+    client = create_session_app(
+        fakeredis.FakeRedis(server=redis_server, decode_responses=True),
+        prefix,
+    ).test_client()
 
-    limiter.record_failed_login("alice@example.com", max_attempts=1, lockout_duration=1)
-    locked, message = limiter.check_login_attempt("alice@example.com")
-    assert locked is True
-    assert "locked" in message.lower()
+    session_id = session_id_from(client.get("/set"))
+    response = client.get("/clear")
 
+    assert "Max-Age=0" in response.headers["Set-Cookie"]
+    assert fakeredis.FakeRedis(server=redis_server).exists(f"{prefix}{session_id}") == 0
+
+
+def test_expired_or_corrupt_session_is_not_restored(redis_server):
+    prefix = f"cluster-invalid-session:{uuid.uuid4().hex}:"
+    redis_client = fakeredis.FakeRedis(server=redis_server, decode_responses=True)
+    app = create_session_app(redis_client, prefix, timeout=1)
+    response = app.test_client().get("/set")
+    session_id = session_id_from(response)
     time.sleep(1.1)
-    locked, _ = limiter.check_login_attempt("alice@example.com")
-    assert locked is False
-    assert redis_client.exists("redis-lockout:lockout:alice@example.com") == 0
+
+    with app.test_request_context(
+        "/read",
+        headers={"Cookie": f"siteforge_session={session_id}"},
+    ):
+        recovered = app.session_interface.open_session(app, request)
+        assert recovered.get("user_id") is None
+        assert recovered.sid != session_id
+
+    corrupt_id = "a" * 24
+    redis_client.set(f"{prefix}{corrupt_id}", "not-json")
+    with app.test_request_context(
+        "/read",
+        headers={"Cookie": f"siteforge_session={corrupt_id}"},
+    ):
+        recovered = app.session_interface.open_session(app, request)
+        assert recovered.get("user_id") is None
+        assert recovered.sid != corrupt_id
+    assert redis_client.exists(f"{prefix}{corrupt_id}") == 0
 
 
-def test_redis_cleanup_removes_stale_entries():
-    redis_client = ensure_redis_running()
-    limiter = RateLimiter(
-        "/tmp/siteforge-cluster-test",
-        max_requests=2,
-        window_seconds=60,
-        namespace="redis-cleanup",
-        redis_client=redis_client,
-    )
+def test_permanent_session_expiry_refreshes_on_access(redis_server):
+    prefix = f"cluster-session-refresh:{uuid.uuid4().hex}:"
+    redis_client = fakeredis.FakeRedis(server=redis_server, decode_responses=True)
+    app = create_session_app(redis_client, prefix, timeout=5)
+    client = app.test_client()
 
-    redis_client.rpush("redis-cleanup:rate:old-user", str(time.time() - 86500))
-    redis_client.hset("redis-cleanup:lockout:old-user", mapping={"attempts": "3", "locked_until": str(time.time() - 1)})
+    session_id = session_id_from(client.get("/set"))
+    time.sleep(2.1)
+    remaining_before_access = redis_client.ttl(f"{prefix}{session_id}")
 
-    limiter.cleanup_old_data()
+    assert client.get("/read").get_data(as_text=True) == "shared-user"
+    assert redis_client.ttl(f"{prefix}{session_id}") > remaining_before_access
 
-    assert redis_client.exists("redis-cleanup:rate:old-user") == 0
-    assert redis_client.exists("redis-cleanup:lockout:old-user") == 0
+
+def test_session_backend_errors_are_not_silently_downgraded():
+    class BrokenRedis:
+        def get(self, key):
+            raise redis.ConnectionError("redis is down")
+
+    app = create_session_app(BrokenRedis())
+    with pytest.raises(redis.ConnectionError):
+        with app.test_request_context(
+            "/read",
+            headers={"Cookie": "siteforge_session=" + "a" * 24},
+        ):
+            app.session_interface.open_session(app, request)

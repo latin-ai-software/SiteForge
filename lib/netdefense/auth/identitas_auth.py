@@ -21,12 +21,16 @@ from functools import wraps
 from flask import session, redirect, url_for, abort, g, flash
 from datetime import datetime
 
-# Add Identitas to path
-IDENTITAS_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../Identitas"))
-IDENTITAS_ROOT = os.path.abspath(os.path.dirname(IDENTITAS_PATH))
-for path_entry in (IDENTITAS_ROOT, IDENTITAS_PATH):
-    if path_entry not in sys.path:
-        sys.path.insert(0, path_entry)
+# Identitas is a Git submodule under vendor/.
+IDENTITAS_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../vendor"))
+IDENTITAS_PATH = os.path.join(IDENTITAS_ROOT, "Identitas")
+if not os.path.isfile(os.path.join(IDENTITAS_PATH, "provider", "api", "auth.py")):
+    raise ModuleNotFoundError(
+        "Identitas dependency is not initialized. Run "
+        "'git submodule update --init --recursive vendor/Identitas'."
+    )
+if IDENTITAS_ROOT not in sys.path:
+    sys.path.insert(0, IDENTITAS_ROOT)
 
 from Identitas.provider.api.auth import register as identitas_register
 from Identitas.provider.api.auth import login as identitas_login

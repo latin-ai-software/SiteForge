@@ -1,5 +1,7 @@
 # Security Features - Quick Setup Guide
 
+> Current storage note: production rate-limit and account-lockout records are stored in SophiaDB unless Redis is configured. JSON file paths below refer to legacy data or test mode.
+
 ## What Was Implemented
 
 ### 1. **DDOS Protection (Rate Limiting)**

@@ -1,10 +1,10 @@
 import os
-import json
 import subprocess
 from functools import wraps
 from datetime import datetime
 from flask import Blueprint, current_app, render_template, request, jsonify, redirect, url_for, session, abort, make_response
 from lib.netdefense.auth.identitas_auth import IdentitasAuthManager
+from lib.data.sophia_db import load_json_document, save_json_document
 
 plugin_blueprint = Blueprint(
     "git_repos",
@@ -29,20 +29,14 @@ os.makedirs(REPO_ROOT, exist_ok=True)
 
 
 def _ensure_json_file(path, default):
-    if not os.path.exists(path):
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(default, f, indent=4)
+    load_json_document(path, default)
 
 
 def _load_json(path):
-    _ensure_json_file(path, [])
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
-
+    return load_json_document(path, [])
 
 def _save_json(path, data):
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4, default=str)
+    save_json_document(path, data)
 
 
 def require_git_access(f):
@@ -74,9 +68,7 @@ def _run_git_command(repo_path, args):
 
 
 def _load_repos():
-    _ensure_json_file(REPO_DATA_FILE, {})
-    with open(REPO_DATA_FILE, "r", encoding="utf-8") as f:
-        return json.load(f)
+    return load_json_document(REPO_DATA_FILE, {})
 
 
 def _save_repos(data):
@@ -115,9 +107,7 @@ def git_dashboard():
         })
     settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        with open(settings_file, "r", encoding="utf-8") as f:
-            settings = json.load(f)
+    settings = load_json_document(settings_file, {})
     return render_template("index.html", repos=repo_rows, prs=prs, settings= settings)
 
 
@@ -253,9 +243,7 @@ def repo_files(repo_name):
     repo_info = repos.get(user, {}).get(repo_name, {})
     settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        with open(settings_file, "r", encoding="utf-8") as f:
-            settings = json.load(f)
+    settings = load_json_document(settings_file, {})
     return render_template("files.html",
                          repo_name=repo_name,
                          files=files,
@@ -431,9 +419,7 @@ def public_repos():
             })
     settings = {}
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    if os.path.exists(settings_file):
-        with open(settings_file, "r", encoding="utf-8") as f:
-            settings = json.load(f)
+    settings = load_json_document(settings_file, {})
     return render_template("public.html", repos=all_repos, settings=settings)
 
 

@@ -7,6 +7,8 @@ Kundenauftrag
 
 Website: latinai.net
 
+Application records are stored in SophiaDB. See [docs/SOPHIADB.md](docs/SOPHIADB.md) for startup, migration, and network security details.
+
 **=== Bildnachweise ===**
 
 

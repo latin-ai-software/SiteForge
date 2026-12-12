@@ -1,6 +1,8 @@
 import os
 import json
 import time
+import logging
+from lib.data.sophia_db import load_json_document, save_json_document
 
 # Add Intermediarium cache
 try:
@@ -22,9 +24,8 @@ class MediaManager:
         if not os.path.exists(os.path.dirname(self.usage_file)):
             os.makedirs(os.path.dirname(self.usage_file))
 
-        if not os.path.exists(self.usage_file):
-            with open(self.usage_file, "w", encoding="utf-8") as f:
-                json.dump({}, f, indent=4)
+        if load_json_document(self.usage_file, None) is None:
+            save_json_document(self.usage_file, {})
         
         # Initialize cache for media usage (10 minute TTL)
         if _cache_available:
@@ -38,14 +39,13 @@ class MediaManager:
 
     def _load_usage(self):
         try:
-            with open(self.usage_file, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except:
+            return load_json_document(self.usage_file, {})
+        except json.JSONDecodeError:
+            logging.getLogger(__name__).exception("Invalid media usage JSON document")
             return {}
 
     def _save_usage(self, data):
-        with open(self.usage_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4)
+        save_json_document(self.usage_file, data)
 
     # ---------------------------------------------------------
     # DATEILISTE + USAGE

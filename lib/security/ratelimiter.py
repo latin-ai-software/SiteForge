@@ -4,15 +4,94 @@ Rate limiting and DDOS protection module
 import json
 import os
 import time
+import logging
 from datetime import datetime, timedelta
 from functools import wraps
 
 import redis
 from flask import abort, jsonify, request
+from lib.data.sophia_db import load_json_document, save_json_document
 
 
 class RateLimiter:
     """Distributed rate limiter with file fallback for single-node deployments."""
+
+    _RATE_LIMIT_SCRIPT = """
+local now = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local max_requests = tonumber(ARGV[3])
+local values = redis.call('LRANGE', KEYS[1], 0, -1)
+local kept = {}
+
+for _, value in ipairs(values) do
+    local timestamp = tonumber(value)
+    if timestamp and now - timestamp < window then
+        table.insert(kept, value)
+    end
+end
+
+redis.call('DEL', KEYS[1])
+for _, value in ipairs(kept) do
+    redis.call('RPUSH', KEYS[1], value)
+end
+
+if #kept >= max_requests then
+    if #kept > 0 then
+        redis.call('EXPIRE', KEYS[1], math.max(1, math.ceil(window)))
+    end
+    return 1
+end
+
+redis.call('RPUSH', KEYS[1], ARGV[1])
+redis.call('EXPIRE', KEYS[1], math.max(1, math.ceil(window)))
+return 0
+"""
+    _RECORD_FAILED_LOGIN_SCRIPT = """
+local now = tonumber(ARGV[1])
+local max_attempts = tonumber(ARGV[2])
+local lockout_duration = tonumber(ARGV[3])
+local attempts = tonumber(redis.call('HGET', KEYS[1], 'attempts')) or 0
+local locked_until = tonumber(redis.call('HGET', KEYS[1], 'locked_until'))
+
+if locked_until and now < locked_until then
+    return attempts
+end
+if locked_until and now >= locked_until then
+    attempts = 0
+end
+
+attempts = attempts + 1
+if attempts >= max_attempts then
+    locked_until = now + lockout_duration
+else
+    locked_until = ''
+end
+
+redis.call('HSET', KEYS[1], 'attempts', attempts, 'locked_until', locked_until)
+redis.call('EXPIRE', KEYS[1], math.max(300, math.ceil(lockout_duration + 60)))
+return attempts
+"""
+    _CHECK_LOCKOUT_SCRIPT = """
+local locked_until = tonumber(redis.call('HGET', KEYS[1], 'locked_until'))
+if not locked_until then
+    return {0, 0}
+end
+
+local now = tonumber(ARGV[1])
+if now < locked_until then
+    return {1, math.max(0, math.floor(locked_until - now))}
+end
+
+redis.call('DEL', KEYS[1])
+return {0, 0}
+"""
+    _DELETE_EXPIRED_LOCKOUT_SCRIPT = """
+local locked_until = tonumber(redis.call('HGET', KEYS[1], 'locked_until'))
+if locked_until and tonumber(ARGV[1]) >= locked_until then
+    return redis.call('DEL', KEYS[1])
+end
+return 0
+"""
 
     @staticmethod
     def _decode_redis_value(value):
@@ -74,13 +153,11 @@ class RateLimiter:
                 if values:
                     data[key_name.replace(f"{self.namespace}:rate:", "")] = values
             return data
-        if os.path.exists(self.limits_file):
-            try:
-                with open(self.limits_file, 'r') as f:
-                    return json.load(f)
-            except Exception:
-                return {}
-        return {}
+        try:
+            return load_json_document(self.limits_file, {})
+        except json.JSONDecodeError:
+            logging.getLogger(__name__).exception("Invalid rate limit JSON document")
+            return {}
 
     def _save_limits(self, data):
         if self._redis is not None:
@@ -100,11 +177,7 @@ class RateLimiter:
                 if key not in {self._rate_key(k) for k in data.keys()}:
                     self._redis.delete(key)
             return
-        try:
-            with open(self.limits_file, 'w') as f:
-                json.dump(data, f)
-        except Exception:
-            pass
+        save_json_document(self.limits_file, data)
 
     def _load_lockouts(self):
         if self._redis is not None:
@@ -118,13 +191,11 @@ class RateLimiter:
                         "locked_until": float(payload["locked_until"]) if payload.get("locked_until") else None,
                     }
             return data
-        if os.path.exists(self.lockouts_file):
-            try:
-                with open(self.lockouts_file, 'r') as f:
-                    return json.load(f)
-            except Exception:
-                return {}
-        return {}
+        try:
+            return load_json_document(self.lockouts_file, {})
+        except json.JSONDecodeError:
+            logging.getLogger(__name__).exception("Invalid login lockout JSON document")
+            return {}
 
     def _save_lockouts(self, data):
         if self._redis is not None:
@@ -142,30 +213,22 @@ class RateLimiter:
                 if key not in {self._lockout_key(k) for k in data.keys()}:
                     self._redis.delete(key)
             return
-        try:
-            with open(self.lockouts_file, 'w') as f:
-                json.dump(data, f)
-        except Exception:
-            pass
+        save_json_document(self.lockouts_file, data)
 
     def is_rate_limited(self, identifier):
         """Check if identifier has exceeded rate limit"""
         if self._redis is not None:
             key = self._rate_key(identifier)
-            now = time.time()
-            entries = [float(v) for v in self._redis.lrange(key, 0, -1) if v]
-            entries = [req_time for req_time in entries if now - req_time < self.window_seconds]
-            if len(entries) >= self.max_requests:
-                if entries:
-                    self._redis.ltrim(key, 0, len(entries) - 1)
-                    self._redis.expire(key, self.window_seconds)
-                return True
-            entries.append(now)
-            self._redis.delete(key)
-            if entries:
-                self._redis.rpush(key, *[str(v) for v in entries])
-            self._redis.expire(key, self.window_seconds)
-            return False
+            return bool(
+                self._redis.eval(
+                    self._RATE_LIMIT_SCRIPT,
+                    1,
+                    key,
+                    time.time(),
+                    self.window_seconds,
+                    self.max_requests,
+                )
+            )
 
         limits = self._load_limits()
         now = time.time()
@@ -199,17 +262,14 @@ class RateLimiter:
     def check_login_attempt(self, username, max_attempts=5):
         """Track failed login attempts and lockout after N failures"""
         if self._redis is not None:
-            payload = self._decode_redis_mapping(self._redis.hgetall(self._lockout_key(username)))
-            if not payload:
-                return False, None
-            locked_until = float(payload["locked_until"]) if payload.get("locked_until") else None
-            now = time.time()
-            if locked_until and now < locked_until:
-                remaining = max(0, int(locked_until - now))
+            locked, remaining = self._redis.eval(
+                self._CHECK_LOCKOUT_SCRIPT,
+                1,
+                self._lockout_key(username),
+                time.time(),
+            )
+            if int(locked):
                 return True, f"Account locked for {remaining} more seconds"
-            if locked_until and now >= locked_until:
-                self._redis.delete(self._lockout_key(username))
-                return False, None
             return False, None
 
         lockouts = self._load_lockouts()
@@ -234,24 +294,14 @@ class RateLimiter:
         now = time.time()
 
         if self._redis is not None:
-            payload = self._decode_redis_mapping(self._redis.hgetall(self._lockout_key(username))) or {"attempts": "0", "locked_until": ""}
-            locked_until = float(payload["locked_until"]) if payload.get("locked_until") else None
-            if locked_until and now < locked_until:
-                return
-            if locked_until and now >= locked_until:
-                payload = {"attempts": "0", "locked_until": ""}
-
-            attempts = int(payload.get("attempts", 0)) + 1
-            if attempts >= max_attempts:
-                locked_until = now + lockout_duration
-            else:
-                locked_until = None
-
-            self._redis.hset(self._lockout_key(username), mapping={
-                "attempts": str(attempts),
-                "locked_until": str(locked_until) if locked_until is not None else "",
-            })
-            self._redis.expire(self._lockout_key(username), max(300, int(lockout_duration + 60)))
+            self._redis.eval(
+                self._RECORD_FAILED_LOGIN_SCRIPT,
+                1,
+                self._lockout_key(username),
+                now,
+                max_attempts,
+                lockout_duration,
+            )
             return
 
         lockouts = self._load_lockouts()
@@ -302,10 +352,7 @@ class RateLimiter:
                 else:
                     self._redis.delete(key)
             for key in self._redis.scan_iter(match=f"{self.namespace}:lockout:*"):
-                payload = self._decode_redis_mapping(self._redis.hgetall(key))
-                locked_until = float(payload.get("locked_until")) if payload.get("locked_until") else None
-                if locked_until and now >= locked_until:
-                    self._redis.delete(key)
+                self._redis.eval(self._DELETE_EXPIRED_LOCKOUT_SCRIPT, 1, key, now)
             return
 
         limits = self._load_limits()

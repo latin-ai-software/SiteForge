@@ -2,7 +2,7 @@ import os
 from flask import Blueprint, render_template, request, redirect, url_for, jsonify, session, abort, current_app
 from ...netdefense.auth.identitas_auth import IdentitasAuthManager
 from ...security import RateLimiter, InputValidator
-import json
+from ...data.sophia_db import load_json_document, save_json_document
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -117,17 +117,10 @@ def register_action():
     
     # Determine whether this should be the first administrator account
     role = "subscriber"
-    settings = {}
     settings_file = os.path.join(BASE_PATH, "data", "settings.json")
-    if os.path.exists(settings_file):
-        try:
-            with open(settings_file, "r", encoding="utf-8") as f:
-                settings = json.load(f)
-        except Exception:
-            settings = {}
+    settings = load_json_document(settings_file, {})
     if not settings.get("setup_completed", False) and not auth.has_administrator():
         role = "administrator"
-        os.makedirs(os.path.dirname(settings_file), exist_ok=True)
         default_settings = {
             "setup_completed": True,
             "site_title": "My Awesome Site",
@@ -159,11 +152,7 @@ def register_action():
             "show_social_links": False,
             "twitter_handle": ""
         }
-        try:
-            with open(settings_file, "w", encoding="utf-8") as f:
-                json.dump(default_settings, f, indent=4, ensure_ascii=False)
-        except Exception:
-            pass
+        save_json_document(settings_file, default_settings)
     
     # Use Identitas register - returns token on success
     from Identitas.provider.api.auth import register as identitas_register
@@ -191,11 +180,8 @@ def change_password():
     
     error = None
     success = None
-    settings = {}
     settings_file = os.path.join(BASE_PATH, "data", "settings.json")
-    if os.path.exists(settings_file):
-        with open(settings_file, "r", encoding="utf-8") as f:
-            settings = json.load(f)
+    settings = load_json_document(settings_file, {})
     if settings.get("allow_password_change") == False:
         abort(403, description="Password changes are not allowed")
     if request.method == "POST":

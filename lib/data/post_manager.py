@@ -1,8 +1,8 @@
 import os
-import json
 import subprocess
 from datetime import datetime
 from flask import current_app
+from lib.data.sophia_db import load_json_document, save_json_document
 
 # Add Intermediarium cache
 try:
@@ -25,9 +25,8 @@ class PostManager:
             self._post_cache = None
 
     def _ensure_metadata_file(self):
-        if not os.path.exists(self.metadata_file):
-            with open(self.metadata_file, "w", encoding="utf-8") as f:
-                json.dump({}, f)
+        if load_json_document(self.metadata_file, None) is None:
+            save_json_document(self.metadata_file, {})
 
     def _run_git_command(self, repo_path, args):
         try:
@@ -81,11 +80,7 @@ class PostManager:
                 git_data_file = os.path.join(self.base_path, "data", "git_repos.json")
                 os.makedirs(os.path.dirname(git_data_file), exist_ok=True)
                 
-                if os.path.exists(git_data_file):
-                    with open(git_data_file, "r", encoding="utf-8") as f:
-                        git_data = json.load(f)
-                else:
-                    git_data = {}
+                git_data = load_json_document(git_data_file, {})
 
                 if author not in git_data:
                     git_data[author] = {}
@@ -98,7 +93,10 @@ class PostManager:
                     # Fallback: try to get from settings
                     base_url = "http://localhost"
                     try:
-                        settings = json.load(open(os.path.join(os.path.dirname(__file__), "../../data/settings.json"), "r", encoding="utf-8"))
+                        settings_path = os.path.abspath(
+                            os.path.join(os.path.dirname(__file__), "../../data/settings.json")
+                        )
+                        settings = load_json_document(settings_path, {})
                         if settings.get("domain"):
                             domain = settings.get("domain").strip()
                             if domain.startswith("http://") or domain.startswith("https://"):
@@ -116,8 +114,7 @@ class PostManager:
                     "clone_url": f"{base_url}/git/{author}/{repo_name}",
                     "created_at": datetime.now().isoformat()
                 }
-                with open(git_data_file, "w", encoding="utf-8") as f:
-                    json.dump(git_data, f, indent=4, default=str)
+                save_json_document(git_data_file, git_data)
 
             return success
         except Exception as e:
@@ -125,12 +122,10 @@ class PostManager:
             return False
 
     def _load_metadata(self):
-        with open(self.metadata_file, "r", encoding="utf-8") as f:
-            return json.load(f)
+        return load_json_document(self.metadata_file, {})
 
     def _save_metadata(self, data):
-        with open(self.metadata_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4, default=str)
+        save_json_document(self.metadata_file, data)
 
     def _build_survey(self, question, options, existing_survey=None):
         if not question or not options or len(options) < 2:

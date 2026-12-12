@@ -81,6 +81,32 @@ def test_testing_mode_ignores_trusted_proxy_env(monkeypatch):
         assert saw_429, 'testing mode should ignore configured proxy trust for rate limiting'
 
 
+def test_cluster_session_backend_failure_returns_503(monkeypatch):
+    import redis
+    from config import TestingConfig
+
+    class BrokenRedis:
+        def ping(self):
+            return True
+
+        def get(self, key):
+            raise redis.ConnectionError('redis is unavailable')
+
+    monkeypatch.setattr(TestingConfig, 'LOAD_BALANCING_ENABLED', True)
+    monkeypatch.setattr(TestingConfig, 'REDIS_URL', 'redis://cluster-test/0')
+    monkeypatch.setattr(redis.Redis, 'from_url', lambda *args, **kwargs: BrokenRedis())
+
+    app = create_app('testing')
+    app.config['PROPAGATE_EXCEPTIONS'] = False
+    client = app.test_client()
+    client.set_cookie(app.config['SESSION_COOKIE_NAME'], 'a' * 24)
+
+    response = client.get('/health')
+
+    assert response.status_code == 503
+    assert b'Shared cluster storage' in response.data
+
+
 def test_post_creation_requires_login(client):
     """Test that creating a post requires login."""
     response = client.post('/create/post', data={

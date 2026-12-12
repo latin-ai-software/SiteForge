@@ -2,10 +2,10 @@
 Remote Backup Module - Upload backups to remote servers via scp, ftp, or https
 """
 import os
-import json
 import requests
 from pathlib import Path
 from typing import Dict, Tuple, List, Optional
+from ....data.sophia_db import load_json_document
 
 
 class RemoteBackupHandler:
@@ -26,13 +26,8 @@ class RemoteBackupHandler:
         Returns:
             Dictionary with remote backup configuration
         """
-        if not os.path.exists(self.settings_file):
-            return {}
-        
-        try:
-            with open(self.settings_file, 'r', encoding='utf-8') as f:
-                settings = json.load(f)
-                return {
+        settings = load_json_document(self.settings_file, {})
+        return {
                     'scp_enabled': settings.get('backup_scp_enabled', False),
                     'scp_host': settings.get('backup_scp_host', ''),
                     'scp_port': settings.get('backup_scp_port', 22),
@@ -48,9 +43,7 @@ class RemoteBackupHandler:
                     'https_enabled': settings.get('backup_https_enabled', False),
                     'https_url': settings.get('backup_https_url', ''),
                     'https_token': settings.get('backup_https_token', ''),
-                }
-        except Exception as e:
-            return {}
+        }
 
     def upload_via_scp(self, local_path: str, remote_settings: Dict) -> Tuple[bool, str]:
         """Upload backup via SCP
