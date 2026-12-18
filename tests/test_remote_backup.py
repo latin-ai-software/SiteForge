@@ -58,7 +58,17 @@ def test_load_remote_settings_no_file(tmp_path):
     handler = RemoteBackupHandler(str(tmp_path))
     settings = handler.load_remote_settings()
     
-    assert settings == {}
+    assert settings['scp_enabled'] is False
+    assert settings['scp_host'] == ''
+    assert settings['scp_port'] == 22
+    assert settings['scp_remote_path'] == '/backups/'
+    assert settings['ftp_enabled'] is False
+    assert settings['ftp_host'] == ''
+    assert settings['ftp_port'] == 21
+    assert settings['ftp_remote_path'] == '/backups/'
+    assert settings['https_enabled'] is False
+    assert settings['https_url'] == ''
+    assert settings['https_token'] == ''
 
 
 def test_upload_via_scp_not_configured(temp_backup_dir):

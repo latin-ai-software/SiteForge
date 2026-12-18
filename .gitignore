@@ -67,3 +67,8 @@ htmlcov/
 /cluster-demo/
 /master.key
 /data.db
+/dotnet/**/bin/
+/dotnet/**/obj/
+/dist/
+.vs/
+TestResults/

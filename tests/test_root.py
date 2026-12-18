@@ -23,6 +23,7 @@ def app(temp_dir):
     """Create a Flask app for testing."""
     app = Flask(__name__)
     app.config['TESTING'] = True
+    app.config['SECRET_KEY'] = 'test-secret-key'
     app.root_path = temp_dir
     app.register_blueprint(root_bp)
     yield app
@@ -171,7 +172,10 @@ class TestRootRoutes:
         """Test profile GET route."""
         mock_auth.get_user.return_value = {"username": "test"}
 
-        with patch('flask.session', {'user': 'test'}):
+        with client.session_transaction() as user_session:
+            user_session['user'] = 'test'
+
+        with client:
             response = client.get('/profile/me')
             assert response.status_code == 200
 

@@ -1,7 +1,7 @@
 stages:
+  - build
   - test
   - security
-  - build
   - deploy
 
 variables:
@@ -18,6 +18,8 @@ variables:
 test:
   stage: test
   image: python:3.12
+  variables:
+    SITEFORGE_DOTNET_BUILD_DONE: "true"
   before_script:
     # Install SSH client and configure Git for SSH (optional)
     - apt-get update && apt-get install -y openssh-client git
@@ -47,6 +49,25 @@ test:
     paths:
       - htmlcov/
     expire_in: 7 days
+  only:
+    - merge_requests
+    - main
+
+dotnet_test:
+  stage: build
+  image: mcr.microsoft.com/dotnet/sdk:11.0
+  script:
+    - |
+      set -eu
+      case "$(uname -m)" in
+        x86_64) DOTNET_RID=linux-x64 ;;
+        aarch64|arm64) DOTNET_RID=linux-arm64 ;;
+        *) echo "Unsupported CI architecture: $(uname -m)" >&2; exit 1 ;;
+      esac
+      find dotnet -type f -name '*.csproj' -print | sort | while IFS= read -r project; do
+        dotnet build "$project" --configuration Release --runtime "$DOTNET_RID" --self-contained false
+      done
+      dotnet test dotnet/SiteForge.Gateway.Tests/SiteForge.Gateway.Tests.csproj --configuration Release --runtime "$DOTNET_RID" --no-build
   only:
     - merge_requests
     - main
