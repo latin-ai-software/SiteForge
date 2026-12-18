@@ -1,10 +1,13 @@
 """Setup/Configuration route for first-time initialization"""
+import json
+import logging
 import os
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, session
 from lib.netdefense.auth.identitas_auth import IdentitasAuthManager
 from lib.data.sophia_db import load_json_document, save_json_document, load_text_document, save_text_document
 
 setup_bp = Blueprint('setup', __name__, url_prefix='/setup')
+logger = logging.getLogger(__name__)
 
 def get_settings_file(base_path):
     """Get the path to settings.json"""
@@ -53,7 +56,11 @@ def load_settings(base_path):
     defaults = get_default_settings()
     settings_file = get_settings_file(base_path)
     
-    user_settings = load_json_document(settings_file, None)
+    try:
+        user_settings = load_json_document(settings_file, None)
+    except json.JSONDecodeError:
+        logger.warning("Settings document at %s contains invalid JSON; using defaults", settings_file)
+        user_settings = None
     if user_settings is not None:
         defaults.update(user_settings)
     return defaults
@@ -101,8 +108,7 @@ def initialize_data_files(base_path):
 
 def is_setup_completed(base_path):
     """Check if setup has been completed"""
-    settings = load_json_document(get_settings_file(base_path), {})
-    return settings.get('setup_completed', False)
+    return bool(load_settings(base_path).get('setup_completed', False))
 
 def mark_setup_completed(base_path):
     """Mark setup as completed"""

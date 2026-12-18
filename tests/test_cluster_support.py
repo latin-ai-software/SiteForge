@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
+import importlib.util
 import time
 import uuid
 
@@ -10,6 +11,12 @@ from flask import Flask, request, session
 
 from lib.security.cluster_session import RedisSessionInterface
 from lib.security.ratelimiter import RateLimiter
+
+
+requires_lua = pytest.mark.skipif(
+    importlib.util.find_spec("lupa") is None,
+    reason="fakeredis[lua] is required for Redis script tests",
+)
 
 
 @pytest.fixture
@@ -70,6 +77,7 @@ def session_id_from(response):
     return cookie["siteforge_session"].value
 
 
+@requires_lua
 def test_rate_limit_is_shared_across_independent_nodes(redis_server):
     namespace = f"cluster-proof:{uuid.uuid4().hex}"
     limiter_a = create_limiter(redis_server, namespace, max_requests=2)
@@ -80,6 +88,7 @@ def test_rate_limit_is_shared_across_independent_nodes(redis_server):
     assert limiter_a.is_rate_limited("shared-ip") is True
 
 
+@requires_lua
 def test_concurrent_nodes_cannot_exceed_shared_rate_limit(redis_server):
     namespace = f"cluster-race:{uuid.uuid4().hex}"
     limit = 7
@@ -98,6 +107,7 @@ def test_concurrent_nodes_cannot_exceed_shared_rate_limit(redis_server):
     assert results.count(True) == 40 - limit
 
 
+@requires_lua
 def test_rate_limit_window_expires(redis_server):
     namespace = f"cluster-window:{uuid.uuid4().hex}"
     limiter = create_limiter(
@@ -113,6 +123,7 @@ def test_rate_limit_window_expires(redis_server):
     assert limiter.is_rate_limited("client") is False
 
 
+@requires_lua
 def test_failed_login_attempts_are_shared_and_atomic(redis_server):
     namespace = f"cluster-lockout:{uuid.uuid4().hex}"
     limiter_a = create_limiter(redis_server, namespace)
@@ -138,6 +149,7 @@ def test_failed_login_attempts_are_shared_and_atomic(redis_server):
     assert int(payload["attempts"]) == 5
 
 
+@requires_lua
 def test_expired_lockout_is_removed_safely(redis_server):
     namespace = f"cluster-lockout-expiry:{uuid.uuid4().hex}"
     limiter = create_limiter(redis_server, namespace)
