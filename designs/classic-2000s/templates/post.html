@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ post.title }} | {{ site.title }}</title>
+    <link rel="stylesheet" href="{{ design.static_url }}/style.css">
+</head>
+<body>
+    <div class="page">
+        <header class="masthead">
+            <h1><a href="/">{{ site.title }}</a></h1>
+            {% if site.description %}<p>{{ site.description }}</p>{% endif %}
+        </header>
+        <nav class="navigation" aria-label="Main navigation">
+            {% for item in navigation %}
+            <a href="{{ item.url }}">{{ t(item.label_key) if item.label_key else item.label }}</a>
+            {% endfor %}
+        </nav>
+        <main>
+            <article class="post post-detail">
+                <h1>{{ post.title }}</h1>
+                <p class="post-meta">By {{ post.author }} · {{ post.created_at[:10] if post.created_at else "Unknown" }}</p>
+                {% if post.featured_image %}
+                <img class="post-featured-image" src="{{ post.featured_image }}" alt="{{ post.title }}">
+                {% endif %}
+                <div class="post-content">{{ post.content | safe }}</div>
+            </article>
+            {% if comments_allowed %}
+            <section class="comments">
+                <h2>Comments</h2>
+                {% if top_level_comments %}
+                    {% for comment in top_level_comments %}
+                    <article class="comment">
+                        <strong>{{ comment.author }}</strong>
+                        <p>{{ comment.content }}</p>
+                    </article>
+                    {% endfor %}
+                {% else %}
+                    <p>No comments yet.</p>
+                {% endif %}
+            </section>
+            {% endif %}
+        </main>
+        <footer>
+            <p>{{ website.footer_text or site.title }} · <a href="/feed">RSS</a></p>
+        </footer>
+    </div>
+</body>
+</html>

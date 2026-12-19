@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="{{ site.description }}">
+    {% for key, value in website.metadata.items() %}
+    <meta property="{{ key }}" content="{{ value }}">
+    {% endfor %}
+    <title>{{ site.title }} :: terminal</title>
+    <link rel="stylesheet" href="{{ design.static_url }}/style.css">
+</head>
+<body>
+    <div class="terminal">
+        <header>
+            <p class="prompt">$ siteforge --open "{{ site.title }}"</p>
+            <h1>{{ site.title }}</h1>
+            {% if site.description %}<p>{{ site.description }}</p>{% endif %}
+        </header>
+
+        <nav>
+            {% for item in navigation %}
+            <a href="{{ item.url }}">[{{ item.label or t(item.label_key) }}]</a>
+            {% endfor %}
+        </nav>
+
+        <main>
+            {% for module in modules.order %}
+                {% if module == "index_text" and modules.index_text %}
+                <section>
+                    <h2># {{ modules.index_text.title }}</h2>
+                    <p>{{ modules.index_text.content | striptags }}</p>
+                    {% if modules.index_text.url %}<a href="{{ modules.index_text.url }}">read more</a>{% endif %}
+                </section>
+                {% elif module == "search" and modules.search %}
+                <section>
+                    <h2># search</h2>
+                    <form action="/search" method="get">
+                        <label for="q">$ query</label>
+                        <input id="q" name="q" type="search" required>
+                        <button type="submit">run</button>
+                    </form>
+                </section>
+                {% elif module == "categories" %}
+                <section>
+                    <h2># categories</h2>
+                    <p>
+                        <a href="/">all</a>
+                        {% for category in categories %}
+                        / <a href="/category/{{ category | urlencode }}">{{ category }}</a>
+                        {% endfor %}
+                    </p>
+                </section>
+                {% elif module == "posts" %}
+                <section>
+                    <h2># posts</h2>
+                    {% if posts %}
+                        {% for post in posts %}
+                        <article>
+                            <h3><a href="/post/{{ post.slug }}">{{ post.title }}</a></h3>
+                            <p>{{ post.author }} :: {{ post.created_at[:10] if post.created_at else "unknown" }}</p>
+                            <p>{{ post.content[:250] }}{% if post.content | length > 250 %}...{% endif %}</p>
+                        </article>
+                        {% endfor %}
+                    {% else %}
+                    <p>no posts found.</p>
+                    {% endif %}
+                </section>
+                {% elif module == "newsletter" and modules.newsletter %}
+                <section>
+                    <h2># newsletter</h2>
+                    <a href="/newsletter">subscribe</a>
+                </section>
+                {% endif %}
+            {% endfor %}
+        </main>
+
+        <footer>
+            <p>$ {{ website.footer_text or site.title }} :: exit 0</p>
+        </footer>
+    </div>
+</body>
+</html>

@@ -164,14 +164,13 @@ class TestSetupRoutes:
     @patch('lib.routes.setup.index.IdentitasAuthManager')
     @patch('lib.routes.setup.index.initialize_data_files')
     @patch('lib.routes.setup.index.get_default_settings')
-    @patch('lib.routes.setup.index.get_settings_file')
+    @patch('lib.routes.setup.index.save_engine_config')
     @patch('lib.routes.setup.index.jsonify')
-    def test_configure_success(self, mock_jsonify, mock_get_settings_file, mock_get_default, mock_init_data,
+    def test_configure_success(self, mock_jsonify, mock_save_engine, mock_get_default, mock_init_data,
                               mock_auth_manager_class, mock_is_completed, app):
         """Test configure with valid data."""
         mock_is_completed.return_value = False
         mock_get_default.return_value = {"default": "settings"}
-        mock_get_settings_file.return_value = "/tmp/settings.json"
         mock_auth = MagicMock()
         mock_auth.create_user.return_value = (True, "Success")
         mock_auth_manager_class.return_value = mock_auth
@@ -186,6 +185,7 @@ class TestSetupRoutes:
             from lib.routes.setup.index import configure
             result = configure()
             mock_jsonify.assert_called()
+            mock_save_engine.assert_called_once()
 
     @patch('lib.routes.setup.index.is_setup_completed')
     @patch('lib.routes.setup.index.jsonify')
@@ -215,8 +215,10 @@ class TestSetupRoutes:
     @patch('lib.routes.setup.index.is_setup_completed')
     @patch('lib.routes.setup.index.initialize_data_files')
     @patch('lib.routes.setup.index.IdentitasAuthManager')
+    @patch('lib.routes.setup.index.save_engine_config')
     @patch('lib.routes.setup.index.jsonify')
-    def test_configure_admin_user_creation_failure(self, mock_jsonify, mock_auth_manager_class,
+    def test_configure_admin_user_creation_failure(self, mock_jsonify, mock_save_engine,
+                                                   mock_auth_manager_class,
                                                    mock_init_data, mock_is_completed, app):
         """Test configure when creating the admin user fails."""
         mock_is_completed.return_value = False
@@ -234,6 +236,7 @@ class TestSetupRoutes:
             from lib.routes.setup.index import configure
             configure()
             mock_jsonify.assert_called_with({'success': False, 'message': 'Admin user creation failed: bad password'})
+            mock_save_engine.assert_called_once()
 
     @patch('lib.routes.setup.index.is_setup_completed')
     @patch('lib.routes.setup.index.initialize_data_files')

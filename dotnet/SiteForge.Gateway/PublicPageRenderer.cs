@@ -44,7 +44,8 @@ public sealed class PublicPageRenderer
             .Append("<meta name=\"keywords\" content=\"").Append(E(settings.String("site_keywords", "keyword1, keyword2, keyword3"))).Append("\">")
             .Append("<meta name=\"description\" content=\"").Append(E(settings.String("site_description", "Add a short site description here"))).Append("\">")
             .Append("<title>").Append(E(title)).Append(" - ").Append(E(T("home", "Startseite", translator))).Append("</title>")
-            .Append("<link rel=\"stylesheet\" href=\"/static/theme.css\">");
+            .Append("<link rel=\"stylesheet\" href=\"/static/theme.css\">")
+            .Append("<link rel=\"stylesheet\" href=\"/static/engine.css\">");
         if (activeTheme.Length > 0)
         {
             html.Append("<link rel=\"stylesheet\" href=\"/static/").Append(E(Uri.EscapeDataString(activeTheme))).Append("\">");
@@ -54,11 +55,14 @@ public sealed class PublicPageRenderer
         {
             html.Append("<link rel=\"icon\" href=\"/static/favicon.ico\">");
         }
-        html.Append("<style>.cookie-banner{position:fixed;bottom:20px;left:20px;right:20px;background:rgba(15,23,42,.96);color:#f8fafc;border-radius:14px;padding:18px;box-shadow:0 18px 40px rgba(0,0,0,.2);z-index:2000;display:none}.cookie-banner button{background:#2563eb;border:0;color:white;padding:10px 16px;border-radius:10px;cursor:pointer}.index-text-container{display:grid;grid-template-columns:1fr 200px;gap:20px}@media(max-width:768px){.index-text-container{grid-template-columns:1fr}}</style>")
-            .Append("</head><body>");
+        html        .Append("<style>.cookie-banner{position:fixed;bottom:20px;left:20px;right:20px;background:rgba(15,23,42,.96);color:#f8fafc;border-radius:14px;padding:18px;box-shadow:0 18px 40px rgba(0,0,0,.2);z-index:2000;display:none}.cookie-banner button{background:#2563eb;border:0;color:white;padding:10px 16px;border-radius:10px;cursor:pointer}.index-text-container{display:grid;grid-template-columns:1fr 200px;gap:20px}@media(max-width:768px){.index-text-container{grid-template-columns:1fr}}</style>")
+        .Append("</head><body class=\"engine-layout-")
+        .Append(E(settings.String("homepage_layout", "feed"))).Append("\">");
         AppendCookieBanner(html, settings, translator);
         html.Append("<nav class=\"navbar\"><div class=\"navbar-content\">");
-        if (settings.Boolean("embed_favicon_in_html", true))
+        if (settings.Boolean(
+            "show_logo",
+            settings.Boolean("embed_favicon_in_html", true)))
         {
             html.Append("<img src=\"/static/favicon.ico\" alt=\"site logo\" width=\"140\" height=\"128\">");
         }
@@ -134,10 +138,10 @@ public sealed class PublicPageRenderer
         }
         else
         {
-            html.Append("<div style=\"display:grid;gap:2rem\">");
+            html.Append("<div class=\"home-posts\" style=\"display:grid;gap:2rem\">");
             foreach (var post in posts)
             {
-                AppendPostCard(html, post, translator);
+                AppendPostCard(html, post, translator, settings);
             }
             html.Append("</div>");
         }
@@ -359,7 +363,8 @@ public sealed class PublicPageRenderer
 
     private void AppendHero(StringBuilder html, PageSettings settings, string title)
     {
-        if (settings.Boolean("slideshow_enabled"))
+        var headerStyle = settings.String("header_style", "gradient");
+        if (settings.Boolean("slideshow_enabled") || headerStyle == "slideshow")
         {
             html.Append("<header class=\"hero\" style=\"position:relative;overflow:hidden;margin-bottom:3rem;border-radius:1rem\">")
                 .Append("<div class=\"hero-layer\" style=\"position:absolute;inset:0;z-index:0;background:#0f172a;background-size:cover;background-position:center;");
@@ -399,8 +404,9 @@ public sealed class PublicPageRenderer
             return;
         }
 
-        html.Append("<header style=\"text-align:center;margin-bottom:3rem;");
-        if (settings.Boolean("header_background_enabled"))
+        html.Append("<header class=\"hero hero--").Append(E(headerStyle))
+            .Append("\" style=\"text-align:center;margin-bottom:3rem;");
+        if (headerStyle == "image" && settings.Boolean("header_background_enabled"))
         {
             html.Append("background:url('/static/header-background.jpg') no-repeat center/cover;padding:4rem 2rem;color:white;text-shadow:0 2px 4px rgba(0,0,0,.5);");
         }
@@ -412,10 +418,11 @@ public sealed class PublicPageRenderer
         html.Append("</header>");
     }
 
-    private static void AppendPostCard(
+    private void AppendPostCard(
         StringBuilder html,
         PostDocument post,
-        IReadOnlyDictionary<string, string> translator)
+        IReadOnlyDictionary<string, string> translator,
+        PageSettings settings)
     {
         html.Append("<article class=\"card\"><div class=\"card-body\"><h2><a href=\"/post/")
             .Append(E(Uri.EscapeDataString(post.Slug ?? ""))).Append("\" style=\"color:var(--primary-color)\">")
@@ -423,8 +430,12 @@ public sealed class PublicPageRenderer
             .Append(E(post.Author)).Append("</strong> on <time>")
             .Append(E(post.CreatedAt is { Length: >= 10 } date ? date[..10] : "Unknown"))
             .Append("</time></div>");
-        var categories = post.Categories ?? [];
-        var tags = post.Tags ?? [];
+        var categories = settings.Boolean("show_categories", true)
+            ? post.Categories ?? []
+            : [];
+        var tags = settings.Boolean("show_tags", true)
+            ? post.Tags ?? []
+            : [];
         if (categories.Count > 0 || tags.Count > 0)
         {
             html.Append("<div style=\"margin-bottom:1rem\">");

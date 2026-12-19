@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ site.title }} - {{ t("profile") }}</title>
+    <link rel="stylesheet" href="{{ design.static_url }}/style.css">
+</head>
+<body>
+    <div class="page">
+        <header class="masthead">
+            <h1><a href="/">{{ site.title }}</a></h1>
+            {% if site.description %}
+            <p>{{ site.description }}</p>
+            {% endif %}
+        </header>
+
+        <nav class="navigation" aria-label="Main navigation">
+            {% for item in navigation %}
+            <a href="{{ item.url }}">
+                {% if item.label_key %}{{ t(item.label_key) }}{% else %}{{ item.label }}{% endif %}
+            </a>
+            {% endfor %}
+        </nav>
+
+        <main>
+            <h2>{{ t("profile") }}</h2>
+            <p>{{ t("profile_hint") }}</p>
+
+            <section class="profile-section">
+                <h3>{{ t("account_information") }}</h3>
+                <dl>
+                    <dt>{{ t("username_dp") }}</dt>
+                    <dd>{{ user.name }}</dd>
+                    <dt>{{ t("email_dp") }}</dt>
+                    <dd>{{ profile.email }}</dd>
+                    <dt>{{ t("role_dp") }}</dt>
+                    <dd>{{ profile.role }}</dd>
+                </dl>
+            </section>
+
+            <section class="profile-section">
+                <h3>{{ t("change_email_address") }}</h3>
+                <form method="post">
+                    <label for="email">{{ t("new_email_dp") }}</label>
+                    <input id="email" name="email" type="email" value="{{ profile.email }}" required>
+                    <button type="submit">{{ t("email_save") }}</button>
+                </form>
+            </section>
+
+            {% if profile.allow_password_change %}
+            <section class="profile-section">
+                <h3>{{ t("security") }}</h3>
+                <a href="/change-password">{{ t("change_passwd") }}</a>
+            </section>
+            {% endif %}
+
+            <section class="profile-section">
+                <h3>{{ t("activities") }}</h3>
+                {% if profile.activities %}
+                <ul>
+                    {% for activity in profile.activities %}
+                    <li><a href="/post/{{ activity.id }}">{{ activity.title }}</a></li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p>{{ t("no_activities_yet") }}</p>
+                {% endif %}
+            </section>
+        </main>
+
+        <footer>
+            <p>{{ site.title }} · <a href="/feed">{{ t("rss_feed") }}</a></p>
+        </footer>
+    </div>
+</body>
+</html>

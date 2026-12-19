@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ post.title }} | {{ site.title }}</title>
+    <link rel="stylesheet" href="{{ design.static_url }}/style.css">
+</head>
+<body>
+    <main class="terminal">
+        <header>
+            <p>$ siteforge --view post</p>
+            <h1>{{ post.title }}</h1>
+            <p>author={{ post.author }} date={{ post.created_at[:10] if post.created_at else "unknown" }}</p>
+        </header>
+        <nav>
+            {% for item in navigation %}
+            <a href="{{ item.url }}">[{{ t(item.label_key) if item.label_key else item.label }}]</a>
+            {% endfor %}
+        </nav>
+        {% if post.featured_image %}
+        <img class="post-featured-image" src="{{ post.featured_image }}" alt="{{ post.title }}">
+        {% endif %}
+        <article class="post-content">{{ post.content | safe }}</article>
+        <footer><p>{{ website.footer_text or site.title }} | <a href="/feed">rss</a></p></footer>
+    </main>
+</body>
+</html>

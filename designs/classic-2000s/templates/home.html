@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="{{ site.description }}">
+    {% for key, value in website.metadata.items() %}
+    <meta property="{{ key }}" content="{{ value }}">
+    {% endfor %}
+    <title>{{ site.title }}</title>
+    <link rel="stylesheet" href="{{ design.static_url }}/style.css">
+</head>
+<body>
+    <div class="page">
+        <header class="masthead">
+            <h1><a href="/">{{ site.title }}</a></h1>
+            {% if site.description %}
+            <p>{{ site.description }}</p>
+            {% endif %}
+        </header>
+
+        <nav class="navigation" aria-label="Main navigation">
+            {% for item in navigation %}
+            <a href="{{ item.url }}">
+                {% if item.label_key %}{{ t(item.label_key) }}{% else %}{{ item.label }}{% endif %}
+            </a>
+            {% endfor %}
+        </nav>
+
+        <main>
+            {% for module in modules.order %}
+                {% if module == "index_text" and modules.index_text %}
+                <section class="index-text">
+                    <h2>{{ modules.index_text.title }}</h2>
+                    <p>{{ modules.index_text.content | striptags | truncate(300, True, "...") }}</p>
+                    {% if modules.index_text.url %}
+                    <a href="{{ modules.index_text.url }}">{{ t("read_more") }}</a>
+                    {% endif %}
+                </section>
+                {% elif module == "search" and modules.search %}
+                <section class="search">
+                    <form action="/search" method="get">
+                        <label for="q">{{ t("search_posts") }}</label>
+                        <input id="q" name="q" type="search" required>
+                        <button type="submit">{{ t("search") }}</button>
+                    </form>
+                </section>
+                {% elif module == "categories" %}
+                <section class="categories">
+                    <strong>{{ t("categories") }}:</strong>
+                    <a href="/">{{ t("all_posts") }}</a>
+                    {% for category in categories %}
+                    <a href="/category/{{ category | urlencode }}">{{ category }}</a>
+                    {% endfor %}
+                </section>
+                {% elif module == "posts" %}
+                    {% if posts %}
+                    <section class="posts">
+                        {% for post in posts %}
+                        <article class="post">
+                            <h2><a href="/post/{{ post.slug }}">{{ post.title }}</a></h2>
+                            <p class="post-meta">
+                                {{ t("by") }} {{ post.author }} ·
+                                <time>{{ post.created_at[:10] if post.created_at else "Unknown" }}</time>
+                            </p>
+                            {% if post.categories %}
+                            <p class="post-categories">
+                                {% for category in post.categories %}
+                                <a href="/category/{{ category | urlencode }}">{{ category }}</a>
+                                {% endfor %}
+                            </p>
+                            {% endif %}
+                            <p>{{ post.content[:250] }}{% if post.content | length > 250 %}...{% endif %}</p>
+                            <a href="/post/{{ post.slug }}">{{ t("read_full_article") }}</a>
+                        </article>
+                        {% endfor %}
+                    </section>
+                    {% else %}
+                    <p class="empty">{{ t("no_posts") }}</p>
+                    {% endif %}
+                {% elif module == "newsletter" and modules.newsletter %}
+                <section class="newsletter">
+                    <a href="/newsletter">{{ t("subscribe_to_newsletter") }}</a>
+                </section>
+                {% endif %}
+            {% endfor %}
+        </main>
+
+        <footer>
+            <p>{% if website.footer_text %}{{ website.footer_text }}{% else %}{{ site.title }}{% endif %} · <a href="/feed">{{ t("rss_feed") }}</a></p>
+        </footer>
+    </div>
+</body>
+</html>

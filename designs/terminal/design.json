@@ -1,0 +1,15 @@
+{
+  "id": "terminal",
+  "name": "Terminal",
+  "version": "1.0.0",
+  "description": "A deliberately unusual monospaced design with a command-line structure and custom navigation.",
+  "templates": {
+    "home": "templates/home.html",
+    "profile": "templates/profile.html",
+    "search": "templates/search.html",
+    "post": "templates/post.html"
+  },
+  "static_directory": "static",
+  "admin_stylesheet": "admin.css",
+  "variables": {}
+}

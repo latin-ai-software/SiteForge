@@ -3,7 +3,7 @@ import json
 import os
 import pytest
 from unittest.mock import patch
-from flask import Flask
+from flask import Flask, render_template
 from werkzeug.datastructures import FileStorage
 from lib.routes.admin.manage.posts.index import admin_posts_bp
 from lib.routes.create.post.index import post_create_bp
@@ -78,6 +78,54 @@ def test_create_form_has_document_metadata_controls():
     assert 'name="featured_image"' in form_html
     assert 'name="status"' in form_html
     assert 'name="allow_comments"' in form_html
+    assert 'data-add-block="paragraph"' in form_html
+    assert 'data-add-block="heading"' in form_html
+    assert 'id="block-inspector"' in form_html
+
+
+def test_edit_form_hydrates_existing_block_content():
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+    app = Flask(__name__, template_folder=os.path.join(project_root, 'templates'))
+    app.config['TESTING'] = True
+    app.config['SECRET_KEY'] = 'test-secret-key'
+    app.jinja_env.globals['t'] = lambda key, *args, **kwargs: key
+
+    with app.test_request_context():
+        html = render_template(
+            'admin/posts/edit.html',
+            post={
+                'id': 'test-post',
+                'title': 'Existing post',
+                'content': '<h3>Existing heading</h3><p>Existing paragraph</p>',
+                'author': 'testuser',
+                'survey': None,
+            },
+        )
+
+    assert 'action="/admin/posts/edit/test-post"' in html
+    assert 'Existing heading' in html
+    assert 'Existing paragraph' in html
+    assert '/static/post-editor.js' in html
+    assert 'id="survey_question"' in html
+    assert 'post-editor-topbar' in html
+    assert 'post-editor-canvas-sheet' in html
+    assert 'data-inspector-tab="post"' in html
+    assert 'data-inspector-tab="block"' in html
+
+
+def test_public_create_form_uses_the_shared_block_editor():
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+    app = Flask(__name__, template_folder=os.path.join(project_root, 'templates'))
+    app.config['TESTING'] = True
+    app.config['SECRET_KEY'] = 'test-secret-key'
+    app.jinja_env.globals['t'] = lambda key, *args, **kwargs: key
+
+    with app.test_request_context():
+        html = render_template('create/post/index.html')
+
+    assert 'action="/create/post"' in html
+    assert 'data-add-block="paragraph"' in html
+    assert 'name="categories"' not in html
 
 
 @patch('lib.routes.admin.manage.posts.index.send_newsletter')

@@ -1,0 +1,490 @@
+* {
+    box-sizing: border-box;
+}
+
+html {
+    background: #050505;
+}
+
+body {
+    margin: 0;
+    color: #00ff66;
+    background:
+        repeating-linear-gradient(
+            0deg,
+            rgba(0, 255, 102, 0.025),
+            rgba(0, 255, 102, 0.025) 1px,
+            transparent 1px,
+            transparent 4px
+        ),
+        #050505;
+    font-family: "Courier New", Courier, monospace;
+    font-size: 14px;
+}
+
+a {
+    color: #00ff66;
+}
+
+a:hover {
+    color: #fff;
+    background: #00aa44;
+}
+
+.admin-layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    min-height: 100vh;
+}
+
+.admin-sidebar {
+    padding: 18px 14px;
+    border-right: 1px solid #00aa44;
+    background: #020202;
+}
+
+.admin-sidebar h1 {
+    margin: 0 0 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #00aa44;
+    color: #fff;
+    font-size: 18px;
+}
+
+.nav-group {
+    margin-bottom: 18px;
+}
+
+.nav-group h2 {
+    margin: 0 0 5px;
+    color: #00aa44;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.nav-group a {
+    display: block;
+    margin: 3px 0;
+    padding: 7px 8px;
+    border: 1px solid transparent;
+    text-decoration: none;
+}
+
+.nav-group a:hover,
+.nav-group a.active {
+    border-color: #00aa44;
+    background: #00aa44;
+    color: #000;
+}
+
+.notification-badge {
+    display: inline-block;
+    min-width: 18px;
+    margin-left: 5px;
+    padding: 1px 5px;
+    border: 1px solid #00ff66;
+    text-align: center;
+}
+
+.admin-main {
+    min-width: 0;
+    padding: 24px 28px 48px;
+    background: #050505;
+}
+
+.admin-page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+    padding-bottom: 10px;
+    border-bottom: 1px dashed #00aa44;
+}
+
+.admin-page-header h1 {
+    margin: 0;
+    color: #fff;
+    font-size: 24px;
+}
+
+.page-intro,
+.engine-section-description {
+    color: #00aa44;
+}
+
+.card,
+.engine-section,
+.protocol-section,
+.modal-content {
+    margin-bottom: 18px;
+    padding: 16px;
+    border: 1px solid #00aa44;
+    background: #020202;
+}
+
+.card h2,
+.engine-section h2,
+.protocol-header h3 {
+    margin-top: 0;
+    color: #fff;
+}
+
+.grid,
+.texts-grid,
+.vars-grid,
+.engine-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+}
+
+.form-group,
+.engine-field,
+.var-item {
+    margin-bottom: 14px;
+}
+
+label,
+.form-group label,
+.engine-field label,
+.var-item label {
+    display: block;
+    margin-bottom: 5px;
+    color: #fff;
+    font-weight: 700;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+textarea,
+select {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid #00aa44;
+    background: #050505;
+    color: #00ff66;
+    font: inherit;
+}
+
+textarea {
+    min-height: 90px;
+}
+
+.checkbox-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.checkbox-group label {
+    margin: 0;
+    font-weight: 400;
+}
+
+.form-actions,
+.engine-save,
+.user-actions,
+.text-actions,
+.sheet-actions,
+.protocol-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.btn,
+button,
+.btn-primary,
+.btn-secondary,
+.btn-danger,
+.btn-ghost {
+    display: inline-block;
+    padding: 5px 12px;
+    border: 1px solid #00aa44;
+    background: #050505;
+    color: #00ff66;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.btn:hover,
+button:hover,
+.btn-primary:hover,
+.btn-secondary:hover,
+.btn-danger:hover,
+.btn-ghost:hover {
+    background: #00aa44;
+    color: #000;
+}
+
+.btn-primary {
+    background: #00aa44;
+    color: #000;
+}
+
+.btn-danger {
+    border-color: #ff4444;
+    color: #ff4444;
+}
+
+.design-list {
+    display: grid;
+    gap: 10px;
+}
+
+.design-option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: start;
+    padding: 12px;
+    border: 1px dashed #00aa44;
+    cursor: pointer;
+}
+
+.design-option.is-active {
+    border: 1px solid #00ff66;
+    background: #00220e;
+}
+
+.design-option-copy {
+    display: grid;
+    gap: 4px;
+}
+
+.design-option-copy small,
+.design-option-copy span {
+    color: #00aa44;
+}
+
+.status-badge {
+    padding: 2px 7px;
+    border: 1px solid #00aa44;
+    font-size: 12px;
+}
+
+.status-badge--active {
+    background: #00aa44;
+    color: #000;
+}
+
+.flash-message {
+    margin-bottom: 14px;
+    padding: 9px 12px;
+    border: 1px solid #00aa44;
+}
+
+.flash-message.error {
+    border-color: #ff4444;
+    color: #ff4444;
+}
+
+.list,
+.repo-table,
+.file-table,
+.themes-table,
+.table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.list li,
+.repo-table td,
+.file-table td,
+.themes-table td,
+.table td,
+.repo-table th,
+.file-table th,
+.themes-table th,
+.table th {
+    padding: 8px;
+    border: 1px solid #00aa44;
+    text-align: left;
+}
+
+.repo-table th,
+.file-table th,
+.themes-table th,
+.table th {
+    background: #00220e;
+}
+
+.empty,
+.empty-state {
+    padding: 14px;
+    border: 1px dashed #00aa44;
+    color: #00aa44;
+}
+
+.engine-json {
+    min-height: 420px;
+    font-family: "Courier New", monospace;
+}
+
+.engine-config-help {
+    margin-top: 12px;
+    padding: 10px;
+    border: 1px dashed #00aa44;
+}
+
+.engine-config-help pre {
+    overflow-x: auto;
+    padding: 10px;
+    border: 1px solid #00aa44;
+    background: #020202;
+}
+
+@media (max-width: 760px) {
+    .admin-layout {
+        grid-template-columns: 1fr;
+    }
+
+    body.editor-shell {
+        padding: 12px;
+        background:
+            repeating-linear-gradient(
+                0deg,
+                rgba(0, 255, 102, 0.025),
+                rgba(0, 255, 102, 0.025) 1px,
+                transparent 1px,
+                transparent 4px
+            ),
+            #050505;
+    }
+
+    body.editor-shell .editor-topbar,
+    body.editor-shell .editor-surface,
+    body.editor-shell .sidebar-panel,
+    body.editor-shell .block,
+    body.editor-shell .block.is-selected {
+        border: 1px solid #00aa44;
+        border-radius: 0;
+        background: #020202;
+        box-shadow: none;
+    }
+
+    body.editor-shell .post-title,
+    body.editor-shell .block-content,
+    body.editor-shell .property-group input,
+    body.editor-shell .property-group textarea,
+    body.editor-shell .property-group select,
+    body.editor-shell .setting-toggle {
+        border: 1px solid #00aa44;
+        border-radius: 0;
+        background: #050505;
+        color: #00ff66;
+    }
+
+    body.editor-shell .ghost-button,
+    body.editor-shell .secondary-button,
+    body.editor-shell .primary-button,
+    body.editor-shell .block-insert-button,
+    body.editor-shell .toolbar-button,
+    body.editor-shell .toggle {
+        border: 1px solid #00aa44;
+        border-radius: 0;
+        background: #050505;
+        color: #00ff66;
+        box-shadow: none;
+    }
+
+    body.editor-shell .primary-button,
+    body.editor-shell .toggle.on {
+        background: #00aa44;
+        color: #000;
+    }
+
+    .admin-sidebar {
+        border-right: 0;
+        border-bottom: 1px solid #00aa44;
+    }
+
+    .admin-sidebar nav {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+    }
+
+    .admin-main {
+        padding: 18px 14px 36px;
+    }
+
+    .admin-page-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .design-option {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .status-badge {
+        grid-column: 2;
+        justify-self: start;
+    }
+}
+
+body.editor-shell {
+    padding: 12px;
+    background:
+        repeating-linear-gradient(
+            0deg,
+            rgba(0, 255, 102, 0.025),
+            rgba(0, 255, 102, 0.025) 1px,
+            transparent 1px,
+            transparent 4px
+        ),
+        #050505;
+}
+
+body.editor-shell .editor-topbar,
+body.editor-shell .editor-surface,
+body.editor-shell .sidebar-panel,
+body.editor-shell .block,
+body.editor-shell .block.is-selected {
+    border: 1px solid #00aa44;
+    border-radius: 0;
+    background: #020202;
+    box-shadow: none;
+}
+
+body.editor-shell .post-title,
+body.editor-shell .block-content,
+body.editor-shell .property-group input,
+body.editor-shell .property-group textarea,
+body.editor-shell .property-group select,
+body.editor-shell .setting-toggle {
+    border: 1px solid #00aa44;
+    border-radius: 0;
+    background: #050505;
+    color: #00ff66;
+}
+
+body.editor-shell .ghost-button,
+body.editor-shell .secondary-button,
+body.editor-shell .primary-button,
+body.editor-shell .block-insert-button,
+body.editor-shell .toolbar-button,
+body.editor-shell .toggle {
+    border: 1px solid #00aa44;
+    border-radius: 0;
+    background: #050505;
+    color: #00ff66;
+    box-shadow: none;
+}
+
+body.editor-shell .primary-button,
+body.editor-shell .toggle.on {
+    background: #00aa44;
+    color: #000;
+}

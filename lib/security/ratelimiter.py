@@ -155,7 +155,7 @@ return 0
             return data
         try:
             return load_json_document(self.limits_file, {})
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RuntimeError):
             logging.getLogger(__name__).exception("Invalid rate limit JSON document")
             return {}
 
@@ -193,7 +193,7 @@ return 0
             return data
         try:
             return load_json_document(self.lockouts_file, {})
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RuntimeError):
             logging.getLogger(__name__).exception("Invalid login lockout JSON document")
             return {}
 

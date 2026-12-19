@@ -20,9 +20,9 @@ class AuthManager:
     def _get_encryption_manager(self):
         """Get encryption manager if available"""
         try:
-            from ..security.encrypted_files import get_encryption_manager
+            from lib.security.encrypted_files import get_encryption_manager
             return get_encryption_manager()
-        except:
+        except ImportError:
             return None
 
     def _load(self):

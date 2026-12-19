@@ -5,6 +5,7 @@ import os
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, session
 from lib.netdefense.auth.identitas_auth import IdentitasAuthManager
 from lib.data.sophia_db import load_json_document, save_json_document, load_text_document, save_text_document
+from lib.site_engine.config import save_engine_config
 
 setup_bp = Blueprint('setup', __name__, url_prefix='/setup')
 logger = logging.getLogger(__name__)
@@ -23,6 +24,8 @@ def get_default_settings():
         'setup_completed': False,
         'site_title': 'My Awesome Site',
         'site_description': 'Welcome to my site',
+        'site_language': 'de',
+        'active_design': 'classic-2000s',
         'posts_per_page': 10,
         'allow_registration': True,
         'require_comment_approval': True,
@@ -169,6 +172,8 @@ def configure():
         # Update with user-provided values
         settings['site_title'] = data.get('site_title', 'My Site')
         settings['site_description'] = data.get('site_description', '')
+        settings['site_language'] = data.get('site_language', 'de')
+        settings['active_design'] = 'classic-2000s'
         settings['posts_per_page'] = int(data.get('posts_per_page', 10))
         settings['allow_registration'] = data.get('allow_registration', True)
         settings['require_comment_approval'] = data.get('require_comment_approval', True)
@@ -182,11 +187,9 @@ def configure():
         initialize_data_files(base_path)
         
         # Save settings with all defaults
-        settings_file = get_settings_file(base_path)
-        os.makedirs(os.path.dirname(settings_file), exist_ok=True)
         settings['setup_completed'] = True
         
-        save_json_document(settings_file, settings)
+        save_engine_config(base_path, settings)
         
         # Create admin user
         auth_manager = IdentitasAuthManager(base_path)

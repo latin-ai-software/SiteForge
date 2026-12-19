@@ -2,6 +2,12 @@ import os
 from flask import Blueprint, request, jsonify, render_template, current_app, abort, redirect, url_for, make_response, session
 from lib.netdefense.check import MalwareChecker
 from lib.netdefense.auth.identitas_auth import IdentitasAuthManager
+from lib.site_engine.config import load_engine_config
+from lib.site_engine.design import (
+    DesignError,
+    build_public_context,
+    render_design_page,
+)
 from ....data.post_manager import PostManager
 from ....data.comment_manager import CommentManager
 from ....data.sophia_db import load_json_document, load_text_document
@@ -67,24 +73,43 @@ def get_post(slug):
     except (TypeError, ValueError):
         top_level_comments, replies = [], {}
 
-    # Load settings
-    settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    settings = load_json_document(settings_file, {})
-
-    # Aktives Stylesheet laden
-    active_theme_path = os.path.join(current_app.root_path, "data", "active_theme.txt")
-    active_theme = load_text_document(active_theme_path, None)
-
-    comments_allowed = post.get("allow_comments", True)
-
-    return render_template("post/view.html",
-                           post=post,
-                           top_level_comments=top_level_comments,
-                           replies=replies,
-                           active_theme=active_theme,
-                           settings=settings,
-                           auth=auth,
-                           comments_allowed=comments_allowed)
+    settings = load_engine_config(current_app.root_path)
+    design_id = settings.get("active_design", "classic-2000s")
+    try:
+        user = session.get("user")
+        context = build_public_context(
+            settings,
+            [post],
+            post_manager.get_all_categories(),
+            design_id=design_id,
+            user=user,
+            is_admin=bool(user and auth.get_user_role(user) == "administrator"),
+            page_kind="post",
+        )
+        context.update({
+            "post": post,
+            "top_level_comments": top_level_comments,
+            "replies": replies,
+            "comments_allowed": post.get("allow_comments", True),
+        })
+        return render_design_page(design_id, "post", context)
+    except DesignError:
+        active_theme_path = os.path.join(
+            current_app.root_path,
+            "data",
+            "active_theme.txt",
+        )
+        active_theme = load_text_document(active_theme_path, None)
+        return render_template(
+            "post/view.html",
+            post=post,
+            top_level_comments=top_level_comments,
+            replies=replies,
+            active_theme=active_theme,
+            settings=settings,
+            auth=auth,
+            comments_allowed=post.get("allow_comments", True),
+        )
 
 # POST: Kommentar hinzufügen
 @post_create_bp.route("/post/<slug>/comment", methods=["POST"])

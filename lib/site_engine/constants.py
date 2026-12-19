@@ -1,0 +1,1 @@
+DEFAULT_DESIGN_ID = "classic-2000s"

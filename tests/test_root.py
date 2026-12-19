@@ -38,7 +38,7 @@ def client(app):
 class TestRootFunctions:
     def test_get_index_text(self, app):
         """Test get_index_text."""
-        with app.app_context():
+        with app.test_request_context('/'):
             # Create index texts file
             index_text_path = os.path.join(app.root_path, "data", "index_texts.json")
             os.makedirs(os.path.dirname(index_text_path), exist_ok=True)
@@ -104,13 +104,13 @@ class TestRootFunctions:
 class TestRootRoutes:
     @patch('lib.routes.root.index.post_manager')
     @patch('lib.routes.root.index.post_manager.get_all_categories')
-    @patch('lib.routes.root.index.render_template')
+    @patch('lib.routes.root.index.render_design_page')
     def test_index(self, mock_render, mock_get_categories, mock_post_manager, app):
         """Test index route."""
         mock_post_manager.get_posts.return_value = []
         mock_get_categories.return_value = []
 
-        with app.app_context():
+        with app.test_request_context('/'):
             with patch('builtins.open', create=True) as mock_open:
                 mock_file = MagicMock()
                 mock_open.return_value.__enter__.return_value = mock_file
@@ -118,7 +118,7 @@ class TestRootRoutes:
 
                 from lib.routes.root.index import index
                 index()
-                mock_render.assert_called()
+                mock_render.assert_called_once()
 
     @patch('lib.routes.root.index.subscribe_email')
     @patch('lib.routes.root.index.render_template')
@@ -167,7 +167,7 @@ class TestRootRoutes:
         assert response.status_code == 302  # Redirect
 
     @patch('lib.routes.root.index.auth')
-    @patch('lib.routes.root.index.render_template')
+    @patch('lib.routes.root.index.render_design_page')
     def test_profile_me_get(self, mock_render, mock_auth, app, client):
         """Test profile GET route."""
         mock_auth.get_user.return_value = {"username": "test"}
@@ -179,8 +179,13 @@ class TestRootRoutes:
             response = client.get('/profile/me')
             assert response.status_code == 200
 
+    def test_profile_me_redirects_anonymous_users(self, client):
+        response = client.get('/profile/me')
+        assert response.status_code == 302
+        assert response.headers["Location"].endswith("/login")
+
     @patch('lib.routes.root.index.post_manager')
-    @patch('lib.routes.root.index.render_template')
+    @patch('lib.routes.root.index.render_design_page')
     def test_search(self, mock_render, mock_post_manager, app, client):
         """Test search route."""
         mock_post_manager.search_posts.return_value = []

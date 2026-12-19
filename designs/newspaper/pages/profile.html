@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ site.title }} · Reader profile</title>
+    <link rel="stylesheet" href="{{ design.static_url }}/style.css">
+</head>
+<body>
+    <div class="paper">
+        <header class="paper-masthead">
+            <p class="edition">Reader desk</p>
+            <h1>{{ site.title }}</h1>
+        </header>
+        <nav class="paper-nav">
+            {% for item in navigation %}
+            <a href="{{ item.url }}">{{ item.label or t(item.label_key) }}</a>
+            {% endfor %}
+        </nav>
+        <main class="paper-grid">
+            <section class="lead-story">
+                <h2>Reader profile</h2>
+                <dl>
+                    <dt>Username</dt><dd>{{ user.name }}</dd>
+                    <dt>Email</dt><dd>{{ profile.email }}</dd>
+                    <dt>Role</dt><dd>{{ profile.role }}</dd>
+                </dl>
+            </section>
+            <section class="paper-search">
+                <h2>Change email</h2>
+                <form method="post">
+                    <input name="email" type="email" value="{{ profile.email }}" required>
+                    <button type="submit">Save</button>
+                </form>
+            </section>
+            <section class="stories">
+                <h2>Activities</h2>
+                {% if profile.activities %}
+                    {% for activity in profile.activities %}
+                    <p><a href="/post/{{ activity.id }}">{{ activity.title }}</a></p>
+                    {% endfor %}
+                {% else %}
+                <p>No activities yet.</p>
+                {% endif %}
+            </section>
+        </main>
+        <footer><p>{{ site.title }}</p></footer>
+    </div>
+</body>
+</html>

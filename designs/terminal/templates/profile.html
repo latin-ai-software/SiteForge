@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ site.title }} :: profile</title>
+    <link rel="stylesheet" href="{{ design.static_url }}/style.css">
+</head>
+<body>
+    <div class="terminal">
+        <header><p class="prompt">$ whoami</p><h1>profile</h1></header>
+        <nav>
+            {% for item in navigation %}
+            <a href="{{ item.url }}">[{{ item.label or t(item.label_key) }}]</a>
+            {% endfor %}
+        </nav>
+        <main>
+            <section>
+                <h2># account</h2>
+                <dl>
+                    <dt>username</dt><dd>{{ user.name }}</dd>
+                    <dt>email</dt><dd>{{ profile.email }}</dd>
+                    <dt>role</dt><dd>{{ profile.role }}</dd>
+                </dl>
+            </section>
+            <section>
+                <h2># email</h2>
+                <form method="post">
+                    <label for="email">$ new-email</label>
+                    <input id="email" name="email" type="email" value="{{ profile.email }}" required>
+                    <button type="submit">set</button>
+                </form>
+            </section>
+            <section>
+                <h2># activities</h2>
+                {% if profile.activities %}
+                    {% for activity in profile.activities %}
+                    <p><a href="/post/{{ activity.id }}">{{ activity.title }}</a></p>
+                    {% endfor %}
+                {% else %}
+                <p>none.</p>
+                {% endif %}
+            </section>
+        </main>
+        <footer><p>$ exit 0</p></footer>
+    </div>
+</body>
+</html>

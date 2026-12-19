@@ -1,7 +1,7 @@
+import json
 import os
 import subprocess
 from datetime import datetime
-from flask import current_app
 from lib.data.sophia_db import load_json_document, save_json_document
 
 # Add Intermediarium cache
@@ -287,7 +287,7 @@ class PostManager:
         metadata = self._load_metadata()
         posts = []
 
-        for post_id, post_data in metadata.items():
+        for post_data in metadata.values():
             # If status is None, get all posts regardless of status
             # Otherwise, filter by the specified status
             status_match = status is None or post_data.get("status") == status
@@ -320,7 +320,7 @@ class PostManager:
         metadata = self._load_metadata()
         posts = []
 
-        for post_id, post_data in metadata.items():
+        for post_data in metadata.values():
             if post_data.get("status") == status and category in post_data.get("categories", []):
                 posts.append(post_data)
 
@@ -331,7 +331,7 @@ class PostManager:
         metadata = self._load_metadata()
         posts = []
 
-        for post_id, post_data in metadata.items():
+        for post_data in metadata.values():
             if post_data.get("status") == status and tag in post_data.get("tags", []):
                 posts.append(post_data)
 
@@ -357,7 +357,7 @@ class PostManager:
         query_lower = query.lower().strip()
         posts = []
 
-        for post_id, post_data in metadata.items():
+        for post_data in metadata.values():
             if status is not None and post_data.get("status") != status:
                 continue
             if query_lower in post_data.get("title", "").lower() or \
@@ -374,7 +374,7 @@ class PostManager:
         metadata = self._load_metadata()
         posts = []
 
-        for post_id, post_data in metadata.items():
+        for post_data in metadata.values():
             if post_data.get("status") == status and post_data.get("author") == author:
                 posts.append(post_data)
 

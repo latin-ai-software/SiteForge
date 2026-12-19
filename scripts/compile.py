@@ -8,8 +8,12 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from lib.site_engine.constants import DEFAULT_DESIGN_ID
+
 GATEWAY_PROJECT = ROOT / "dotnet" / "SiteForge.Gateway" / "SiteForge.Gateway.csproj"
 SUPPORTED_RIDS = (
     "linux-arm64",
@@ -29,6 +33,7 @@ PAYLOAD_DIRECTORIES = (
     "updater",
     "vendor/Identitas",
     "vendor/Intermediarium",
+    f"designs/{DEFAULT_DESIGN_ID}",
 )
 PAYLOAD_FILES = (
     "app.py",
