@@ -9,6 +9,7 @@ from .....security import RateLimiter, InputValidator, validate_input, CSRFProte
 from werkzeug.utils import secure_filename
 import json
 from .....data.sophia_db import load_json_document, save_json_document
+from .....site_engine.config import save_engine_config
 
 admin_settings_bp = Blueprint("admin_settings", __name__, url_prefix="/admin/settings")
 
@@ -261,6 +262,7 @@ def save_settings():
 
     settings_file = os.path.join(current_app.root_path, "data", "settings.json")
     save_json_document(settings_file, settings)
+    save_engine_config(current_app.root_path, settings)
 
     if plugin_changed:
         schedule_restart()
@@ -302,6 +304,7 @@ def remove_slideshow_image():
             pass
 
     save_json_document(settings_file, settings)
+    save_engine_config(current_app.root_path, settings)
 
     return jsonify({"status": "ok", "message": "Image removed"})
 
@@ -521,3 +524,17 @@ def install_update():
             "status": "error",
             "message": f"Failed to start update installation: {str(e)}"
         }), 500
+@auth.require_admin
+@admin_settings_bp.route("/settings/empty-logs", methods=["GET"])
+def empty_logs():
+    """Empty the log folder"""
+    try:
+        logs_dir = os.path.join(current_app.root_path, "logs")
+        if os.path.exists(logs_dir):
+            for filename in os.listdir(logs_dir):
+                file_path = os.path.join(logs_dir, filename)
+                if os.path.isfile(file_path):
+                    os.remove(file_path)
+        return jsonify({"status": "ok", "message": "Log folder emptied successfully"})
+    except Exception as e:
+        return jsonify({"status": "error", "message": f"Failed to empty log folder: {str(e)}"}), 500

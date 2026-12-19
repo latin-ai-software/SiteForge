@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ site.title }} · Search</title>
+    <link rel="stylesheet" href="{{ design.static_url }}/style.css">
+</head>
+<body>
+    <div class="paper">
+        <header class="paper-masthead">
+            <p class="edition">Search desk</p>
+            <h1>{{ site.title }}</h1>
+        </header>
+        <nav class="paper-nav">
+            {% for item in navigation %}
+            <a href="{{ item.url }}">{{ item.label or t(item.label_key) }}</a>
+            {% endfor %}
+        </nav>
+        <main class="paper-grid">
+            <section class="paper-search">
+                <h2>Search the edition</h2>
+                <form action="/search" method="get">
+                    <input name="q" type="search" value="{{ page.query }}" required>
+                    <button type="submit">Search</button>
+                </form>
+            </section>
+            <section class="stories">
+                <h2>Results for "{{ page.query }}"</h2>
+                {% if posts %}
+                    {% for post in posts %}
+                    <article>
+                        <h3><a href="/post/{{ post.slug }}">{{ post.title }}</a></h3>
+                        <p class="byline">{{ post.author }} · {{ post.created_at }}</p>
+                    </article>
+                    {% endfor %}
+                {% elif page.query %}
+                <p>No stories match this search.</p>
+                {% endif %}
+            </section>
+        </main>
+        <footer><p>{{ site.title }}</p></footer>
+    </div>
+</body>
+</html>

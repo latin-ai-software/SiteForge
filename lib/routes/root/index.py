@@ -4,6 +4,8 @@ from ...data.post_manager import PostManager
 from ...data.comment_manager import CommentManager
 from ...data.sophia_db import load_json_document, load_text_document
 from ...netdefense.auth.identitas_auth import IdentitasAuthManager
+from ...site_engine.config import load_engine_config
+from ...site_engine.design import build_public_context, render_design_page
 from lib.newsletter import subscribe_email
 
 root_bp = Blueprint("root", __name__)
@@ -34,8 +36,7 @@ def index():
     categories = post_manager.get_all_categories()
 
     # Load settings with safe defaults
-    settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    settings = load_json_document(settings_file, {})
+    settings = load_engine_config(current_app.root_path)
     
     # Ensure all required settings keys exist with defaults
     settings.setdefault('embed_favicon_in_html', True)
@@ -64,17 +65,25 @@ def index():
     index_text = active_text.get("content", "") if active_text else ""
     active_text_id = active_text.get("id") if active_text else None
 
-    return render_template("root/index.html",
-                           posts=posts,
-                           categories=categories,
-                           settings=settings,
-                           active_theme=active_theme,
-                           auth=auth,
-                           show_logo=settings.get("embed_favicon_in_html", True),
-                           index_text=index_text,
-                           index_texts=all_index_texts,
-                           active_text=active_text,
-                           active_text_id=active_text_id)
+    user = session.get("user")
+    context = build_public_context(
+        settings,
+        posts,
+        categories,
+        design_id=settings.get("active_design", "classic-2000s"),
+        user=user,
+        is_admin=bool(
+            user and auth.get_user_role(user) == "administrator"
+        ),
+        index_text=index_text,
+        active_text=active_text,
+        active_text_id=active_text_id,
+    )
+    return render_design_page(
+        settings.get("active_design", "classic-2000s"),
+        "home",
+        context,
+    )
 
 
 @root_bp.route("/newsletter", methods=["GET", "POST"])
@@ -167,25 +176,19 @@ def add_index_text_comment(text_id):
 
 @root_bp.route("/profile/me", methods=["GET", "POST"])
 def profile():
+    if "user" not in session:
+        return redirect("/login")
+
     # Handle email update
     if request.method == "POST" and "email" in request.form:
-        if 'user' in session:
-            new_email = request.form.get("email", "").strip()
-            if new_email:
-                auth.update_email(session['user'], new_email)
+        new_email = request.form.get("email", "").strip()
+        if new_email:
+            auth.update_email(session['user'], new_email)
 
     posts = post_manager.get_posts(limit=10)
     categories = post_manager.get_all_categories()
 
-    # Load settings with safe defaults
-    settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    settings = load_json_document(settings_file, {})
-    
-    settings.setdefault('embed_favicon_in_html', True)
-
-    # Aktives Stylesheet laden
-    active_theme_path = os.path.join(current_app.root_path, "data", "active_theme.txt")
-    active_theme = load_text_document(active_theme_path, None)
+    settings = load_engine_config(current_app.root_path)
 
     # Get user data
     user_data = None
@@ -195,15 +198,32 @@ def profile():
         # For activities, get user's posts
         activities = post_manager.get_posts_by_author(session['user'])[:10]  # Last 10 posts by user
 
-    return render_template("auth/profile.html",
-                           posts=posts,
-                           categories=categories,
-                           settings=settings,
-                           active_theme=active_theme,
-                           auth=auth,
-                           show_logo=settings.get("embed_favicon_in_html", True),
-                           user_data=user_data,
-                           activities=activities)
+    user = session.get("user")
+    profile_data = {
+        "email": user_data.get("email", "") if user_data else "",
+        "role": auth.get_user_role(user) if user else "",
+        "activities": activities,
+        "allow_password_change": bool(
+            settings.get("allow_password_change")
+        ),
+    }
+    context = build_public_context(
+        settings,
+        posts,
+        categories,
+        design_id=settings.get("active_design", "classic-2000s"),
+        user=user,
+        is_admin=bool(
+            user and auth.get_user_role(user) == "administrator"
+        ),
+        page_kind="profile",
+        profile=profile_data,
+    )
+    return render_design_page(
+        settings.get("active_design", "classic-2000s"),
+        "profile",
+        context,
+    )
 
 @root_bp.route("/search", methods=["GET"])
 def search():
@@ -212,16 +232,22 @@ def search():
     if query:
         posts = post_manager.search_posts(query)
 
-    # Load settings
-    settings_file = os.path.join(current_app.root_path, "data", "settings.json")
-    settings = load_json_document(settings_file, {})
-
-    active_theme_path = os.path.join(current_app.root_path, "data", "active_theme.txt")
-    active_theme = load_text_document(active_theme_path, None)
-
-    return render_template("root/search.html",
-                           query=query,
-                           posts=posts,
-                           settings=settings,
-                           active_theme=active_theme,
-                           auth=auth)
+    settings = load_engine_config(current_app.root_path)
+    user = session.get("user")
+    context = build_public_context(
+        settings,
+        posts,
+        post_manager.get_all_categories(),
+        design_id=settings.get("active_design", "classic-2000s"),
+        user=user,
+        is_admin=bool(
+            user and auth.get_user_role(user) == "administrator"
+        ),
+        page_kind="search",
+        query=query,
+    )
+    return render_design_page(
+        settings.get("active_design", "classic-2000s"),
+        "search",
+        context,
+    )

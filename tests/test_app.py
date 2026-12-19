@@ -154,12 +154,83 @@ def test_admin_templates_include_help_link():
 
 
 def test_admin_stylesheet_page_uses_shared_admin_layout(app):
-    """Stylesheet management should render through the shared admin sidebar."""
-    with app.test_request_context('/admin/manage/templates'):
-        html = render_template('admin/manage/templates/index.html', stylesheets=[], active_theme=None)
+    """Admin pages should render through the shared admin sidebar."""
+    with patch(
+        'lib.core.load_engine_config',
+        return_value={'active_design': 'classic-2000s'},
+    ), app.test_request_context('/admin/manage/templates'):
+        html = render_template(
+            'admin/manage/templates/index.html',
+            stylesheets=[],
+            active_theme=None,
+        )
         assert 'SiteForge Admin' in html
         assert 'Stylesheet Verwaltung' in html
-        assert 'href="/admin/manage/templates"' in html
+        assert 'href="/admin/engine/"' in html
+        assert html.count('<main') == 1
+        assert html.rfind(
+            '/designs/classic-2000s/static/admin.css'
+        ) > html.rfind('</main>')
+
+
+def test_post_editor_and_admin_pages_use_shared_admin_css():
+    project_root = os.path.dirname(os.path.dirname(__file__))
+    for relative_path in (
+        'templates/admin/posts/create.html',
+        'templates/admin/posts/edit.html',
+    ):
+        content = open(
+            os.path.join(project_root, relative_path),
+            encoding='utf-8',
+        ).read()
+        assert 'admin/posts/_editor.html' in content
+
+    editor_partial = open(
+        os.path.join(project_root, 'templates/admin/posts/_editor.html'),
+        encoding='utf-8',
+    ).read()
+    assert '/static/post-editor.css' in editor_partial
+    assert '/static/post-editor.js' in editor_partial
+    assert 'href="/static/theme.css"' not in editor_partial
+    assert 'href="{{ design_admin_css }}"' not in editor_partial
+    assert 'href="{{ design_public_css }}"' not in editor_partial
+
+    post_editor_css = open(
+        os.path.join(project_root, 'static/post-editor.css'),
+        encoding='utf-8',
+    ).read()
+    assert '.post-editor-app' in post_editor_css
+    assert '.post-editor-topbar' in post_editor_css
+    assert '.post-editor-canvas-sheet' in post_editor_css
+    assert '.post-editor-palette' in post_editor_css
+    assert '.post-editor-block__content' in post_editor_css
+
+    admin_css = open(
+        os.path.join(project_root, 'static/admin.css'),
+        encoding='utf-8',
+    ).read()
+    assert '.admin-main .metric-card' in admin_css
+    assert '.admin-main .file-card' in admin_css
+    assert '.remote-settings-form' in admin_css
+
+
+def test_remote_backup_page_uses_shared_admin_layout(app):
+    with patch(
+        'lib.core.load_engine_config',
+        return_value={'active_design': 'classic-2000s'},
+    ), app.test_request_context('/admin/manage/backup/remote-settings'):
+        html = render_template(
+            'admin/backup/remote_settings.html',
+            settings={},
+            messages=[],
+        )
+
+    assert 'SiteForge Admin' in html
+    assert 'remote-settings-form' in html
+    assert html.count('<main') == 1
+    assert html.rfind(
+        '/designs/classic-2000s/static/admin.css'
+    ) > html.rfind('</main>')
 
 
 def test_admin_help_page_highlights_help_tab(app):

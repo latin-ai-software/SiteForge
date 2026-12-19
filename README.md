@@ -7,22 +7,64 @@ Kundenauftrag
 
 Website: latinai.net
 
+## Bare-metal website engine
+
+SiteForge separates CMS data from public design. The CMS owns posts, users,
+media, comments, and system state. A design package owns the public templates,
+CSS, JavaScript, and assets.
+
+The built-in `classic-2000s` design is deliberately simple: system fonts,
+visible borders, basic navigation, and modest 2000s-era page structure. It is
+the default public design and is stored in `designs/classic-2000s/`.
+
+The `terminal` design demonstrates that a package can use an entirely different
+structure and interaction language. It uses a monospaced command-line layout,
+custom navigation labels, and the same public page context without application
+code changes.
+
+A design package contains:
+
+- `design.json` with its ID, name, version, description, templates, and static
+  directory;
+- a `templates/` directory for public page templates;
+- a `static/` directory for CSS, JavaScript, and assets.
+
+The design manifest declares its admin stylesheet. The active design's admin
+stylesheet is loaded by the CMS shell and post editor, so switching designs
+changes the public site and the administration UI together. The manifest also
+defines template paths and the static-directory name, so a design can use a
+different package layout without application code changes.
+
+The `newspaper` package demonstrates manifest-driven paths: it keeps templates
+under `pages/`, assets under `assets/`, and names its admin stylesheet
+`cms.css`. The engine reads those paths from `design.json`; it does not assume
+the package's folder layout.
+
+The active design is stored in `data/site_engine.json`. Existing
+`data/settings.json` files remain supported as a migration source. The Website
+> Design administration page switches between valid installed design packages;
+it does not expose a list of visual presets.
+
+The same page also exposes the public engine configuration as JSON. It controls
+custom navigation, homepage module order, enabled public features, robots and
+sitemap behavior, analytics, metadata, and footer text. Designs receive this
+configuration through the public page context; they do not read application
+files or database documents directly.
+
 Application records are stored in SophiaDB. See [docs/SOPHIADB.md](docs/SOPHIADB.md) for startup, migration, and network security details.
 
-## ASP.NET Core gateway (incremental migration)
+## ASP.NET Core application host
 
-The optional ASP.NET Core gateway serves `/static/*` and renders the public
-home page (`/`), post search (`/search`), category listings
-(`/category/{category}`), and published post details (`/post/{slug}`) in C#.
-The post-detail route loads approved comments with the other page data; listing
-routes avoid loading the comments document. Other requests, requests with a
-Flask session cookie, and setups without a completed site setup continue
-through Flask.
+The ASP.NET Core host is the primary front door for public traffic. It serves
+`/static/*` and proxies public pages and application routes to Flask. Flask
+renders public pages through the active design package. The host exposes
+`/health` for liveness and `/ready` for Flask backend readiness.
 
 On Windows, run `.\scripts\run_gateway.ps1` from the repository root. It starts
-Flask on port 5001 and the gateway on port 5000. The gateway requires the .NET 11
+Flask on port 5001 and the host on port 5000. The host requires the .NET 11
 runtime and SDK; set `PYTHON_BACKEND_URL` to change the Flask backend address.
-Other dynamic pages and authenticated requests remain on Flask for now.
+Dynamic pages, authenticated requests, and application administration remain on
+Flask.
 
 ## Building a single-file executable
 

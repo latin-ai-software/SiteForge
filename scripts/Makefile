@@ -10,17 +10,15 @@ install: ## Install production dependencies
 	pip install -r requirements.txt
 
 dev-install: ## Install development dependencies
-	pip install -r requirements.txt
-	pip install pytest coverage bandit mypy
+	pip install -r requirements-dev.txt
 
 test: ## Run tests
-	pytest
+	python -m pytest
 
 test-cov: ## Run tests with coverage
-	pytest --cov=lib --cov-report=html
+	python -m pytest --cov=lib --cov-report=html
 
 lint: ## Run linting
-	flake8 lib/ app.py
 	mypy lib/ app.py
 
 security: ## Run security scan

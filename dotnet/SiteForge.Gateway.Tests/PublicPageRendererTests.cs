@@ -45,6 +45,9 @@ public sealed class PublicPageRendererTests
         Assert.DoesNotContain("Draft post", html);
         Assert.DoesNotContain("Static page", html);
         Assert.Contains("href=\"/post/published\"", html);
+        Assert.Contains("href=\"/static/engine.css\"", html);
+        Assert.Contains("engine-layout-feed", html);
+        Assert.Contains("class=\"home-posts\"", html);
     }
 
     [Fact]

@@ -8,20 +8,36 @@ public sealed class SiteDataStore
 {
     private const string PostsKey = "data/posts_metadata.json";
     private const string SettingsKey = "data/settings.json";
+    private const string EngineKey = "data/site_engine.json";
     private const string ThemeKey = "data/active_theme.txt";
     private const string IndexTextsKey = "data/index_texts.json";
     private const string CommentsKey = "data/comments.json";
     private readonly IConfiguration _configuration;
+    private readonly PublicPageDataCache _cache;
     private readonly string _root;
 
-    public SiteDataStore(IConfiguration configuration, IWebHostEnvironment environment)
+    public SiteDataStore(
+        IConfiguration configuration,
+        IWebHostEnvironment environment,
+        PublicPageDataCache cache)
     {
         _configuration = configuration;
+        _cache = cache;
         _root = Environment.GetEnvironmentVariable("SITEFORGE_ROOT")
             ?? Path.GetFullPath(Path.Combine(environment.ContentRootPath, "..", ".."));
     }
 
     public async Task<SiteDocuments> LoadAsync(CancellationToken cancellationToken, bool includeComments = false)
+    {
+        return await _cache.GetOrCreateAsync(
+            includeComments,
+            token => LoadFromDatabaseAsync(token, includeComments),
+            cancellationToken);
+    }
+
+    private async Task<SiteDocuments> LoadFromDatabaseAsync(
+        CancellationToken cancellationToken,
+        bool includeComments)
     {
         await using var connection = new MySqlConnection(BuildConnectionString());
         await connection.OpenAsync(cancellationToken);
@@ -29,11 +45,12 @@ public sealed class SiteDataStore
         await using var command = connection.CreateCommand();
         command.CommandText = includeComments
             ? "SELECT document_key, payload FROM application_documents " +
-              "WHERE document_key IN (@posts, @settings, @theme, @indexTexts, @comments)"
+              "WHERE document_key IN (@posts, @settings, @engine, @theme, @indexTexts, @comments)"
             : "SELECT document_key, payload FROM application_documents " +
-              "WHERE document_key IN (@posts, @settings, @theme, @indexTexts)";
+              "WHERE document_key IN (@posts, @settings, @engine, @theme, @indexTexts)";
         command.Parameters.AddWithValue("@posts", PostsKey);
         command.Parameters.AddWithValue("@settings", SettingsKey);
+        command.Parameters.AddWithValue("@engine", EngineKey);
         command.Parameters.AddWithValue("@theme", ThemeKey);
         command.Parameters.AddWithValue("@indexTexts", IndexTextsKey);
         if (includeComments)
@@ -110,7 +127,8 @@ public sealed class SiteDataStore
     private static Dictionary<string, JsonElement> DeserializeSettings(
         IReadOnlyDictionary<string, string> payloads)
     {
-        if (!payloads.TryGetValue(SettingsKey, out var payload))
+        if (!payloads.TryGetValue(EngineKey, out var payload)
+            && !payloads.TryGetValue(SettingsKey, out payload))
         {
             return new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         }

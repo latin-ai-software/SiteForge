@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="{{ site.description }}">
+    {% for key, value in website.metadata.items() %}
+    <meta property="{{ key }}" content="{{ value }}">
+    {% endfor %}
+    <title>{{ site.title }} · Newspaper</title>
+    <link rel="stylesheet" href="{{ design.static_url }}/style.css">
+</head>
+<body>
+    <div class="paper">
+        <header class="paper-masthead">
+            <p class="edition">Daily edition · {{ site.language | upper }}</p>
+            <h1>{{ site.title }}</h1>
+            {% if site.description %}<p class="dek">{{ site.description }}</p>{% endif %}
+        </header>
+
+        <nav class="paper-nav" aria-label="Main navigation">
+            {% for item in navigation %}
+            <a href="{{ item.url }}">{{ item.label or t(item.label_key) }}</a>
+            {% endfor %}
+        </nav>
+
+        <main class="paper-grid">
+            {% for module in modules.order %}
+                {% if module == "index_text" and modules.index_text %}
+                <section class="lead-story">
+                    <h2>{{ modules.index_text.title }}</h2>
+                    <p>{{ modules.index_text.content | striptags | truncate(500, True, "...") }}</p>
+                    {% if modules.index_text.url %}<a href="{{ modules.index_text.url }}">Continue reading</a>{% endif %}
+                </section>
+                {% elif module == "search" and modules.search %}
+                <section class="paper-search">
+                    <h2>Search the edition</h2>
+                    <form action="/search" method="get">
+                        <input name="q" type="search" required>
+                        <button type="submit">Search</button>
+                    </form>
+                </section>
+                {% elif module == "categories" %}
+                <section class="paper-categories">
+                    <h2>Sections</h2>
+                    <a href="/">All stories</a>
+                    {% for category in categories %}
+                    <a href="/category/{{ category | urlencode }}">{{ category }}</a>
+                    {% endfor %}
+                </section>
+                {% elif module == "posts" %}
+                <section class="stories">
+                    <h2>Latest stories</h2>
+                    {% if posts %}
+                        {% for post in posts %}
+                        <article>
+                            <h3><a href="/post/{{ post.slug }}">{{ post.title }}</a></h3>
+                            <p class="byline">{{ post.author }} · {{ post.created_at[:10] if post.created_at else "Unknown" }}</p>
+                            <p>{{ post.content[:300] }}{% if post.content | length > 300 %}...{% endif %}</p>
+                        </article>
+                        {% endfor %}
+                    {% else %}
+                    <p>No stories have been published.</p>
+                    {% endif %}
+                </section>
+                {% elif module == "newsletter" and modules.newsletter %}
+                <section class="paper-newsletter">
+                    <h2>Morning dispatch</h2>
+                    <a href="/newsletter">Subscribe to the newsletter</a>
+                </section>
+                {% endif %}
+            {% endfor %}
+        </main>
+
+        <footer>
+            <p>{{ website.footer_text or site.title }} · {{ site.domain }}</p>
+        </footer>
+    </div>
+</body>
+</html>

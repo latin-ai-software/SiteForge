@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ t("search") }}: {{ page.query }}</title>
+    <link rel="stylesheet" href="{{ design.static_url }}/style.css">
+</head>
+<body>
+    <div class="page">
+        <header class="masthead">
+            <h1><a href="/">{{ site.title }}</a></h1>
+            {% if site.description %}
+            <p>{{ site.description }}</p>
+            {% endif %}
+        </header>
+
+        <nav class="navigation" aria-label="Main navigation">
+            {% for item in navigation %}
+            <a href="{{ item.url }}">
+                {% if item.label_key %}{{ t(item.label_key) }}{% else %}{{ item.label }}{% endif %}
+            </a>
+            {% endfor %}
+        </nav>
+
+        <main>
+            <h2>{{ t("search") }}: "{{ page.query }}"</h2>
+            <section class="search">
+                <form action="/search" method="get">
+                    <label for="q">{{ t("search_ppp") }}</label>
+                    <input id="q" name="q" type="search" value="{{ page.query }}" required>
+                    <button type="submit">{{ t("search") }}</button>
+                </form>
+            </section>
+
+            {% if posts %}
+            <p>{{ posts | length }} {{ t("results_found") }}</p>
+            <section class="posts">
+                {% for post in posts %}
+                <article class="post">
+                    <h3><a href="/post/{{ post.slug }}">{{ post.title }}</a></h3>
+                    <p class="post-meta">{{ t("by") }} {{ post.author }} · {{ post.created_at }}</p>
+                    {% if post.categories %}
+                    <p>{{ t("categories") }}: {{ post.categories | join(", ") }}</p>
+                    {% endif %}
+                    {% if post.tags %}
+                    <p>{{ t("tags") }}: {{ post.tags | join(", ") }}</p>
+                    {% endif %}
+                    <a href="/post/{{ post.slug }}">{{ t("read_more") }}</a>
+                </article>
+                {% endfor %}
+            </section>
+            {% elif page.query %}
+            <p class="empty">{{ t("no_results") }} "{{ page.query }}"</p>
+            {% endif %}
+
+            <p><a href="/">{{ t("back_to_homepage") }}</a></p>
+        </main>
+
+        <footer>
+            <p>{{ site.title }} · <a href="/feed">{{ t("rss_feed") }}</a></p>
+        </footer>
+    </div>
+</body>
+</html>

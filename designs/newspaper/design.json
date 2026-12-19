@@ -1,0 +1,15 @@
+{
+  "id": "newspaper",
+  "name": "Newspaper",
+  "version": "1.0.0",
+  "description": "A multi-column newspaper design that uses custom template and asset paths.",
+  "templates": {
+    "home": "pages/front-page.html",
+    "profile": "pages/profile.html",
+    "search": "pages/results.html",
+    "post": "pages/post.html"
+  },
+  "static_directory": "assets",
+  "admin_stylesheet": "cms.css",
+  "variables": {}
+}

@@ -5,6 +5,7 @@ import tempfile
 
 import pytest
 from flask import Flask
+from unittest.mock import patch
 
 from lib.security.ratelimiter import RateLimiter, rate_limit
 
@@ -107,6 +108,18 @@ def test_rate_limiter_file_fallback_persists_state_and_handles_expired_lockouts(
         time.sleep(1.1)
         assert limiter.check_login_attempt(username)[0] is False
         assert limiter._load_lockouts()[username]['attempts'] == 0
+
+
+def test_rate_limiter_recovers_from_wrapped_malformed_json():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        limiter = RateLimiter(temp_dir)
+
+        with patch(
+            "lib.security.ratelimiter.load_json_document",
+            side_effect=RuntimeError("Failed to load malformed JSON"),
+        ):
+            assert limiter._load_limits() == {}
+            assert limiter._load_lockouts() == {}
 
 
 def test_rate_limit_decorator_aborts_when_limit_reached():
